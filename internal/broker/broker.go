@@ -2,6 +2,8 @@ package broker
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"broker-data-provider/internal/model"
 )
@@ -14,8 +16,12 @@ type Broker interface {
 	Login(ctx context.Context) error
 	Instruments(ctx context.Context) ([]model.Listing, error)
 	Run(ctx context.Context, on OnQuote) error
+	History(ctx context.Context, ref, interval string, from, to time.Time) ([]model.Candle, error)
 	Subscribe(refs []string)
 	Unsubscribe(refs []string)
 	Subscribed() int
 	Connected() int
 }
+
+// ErrBadRequest marks history requests the caller must fix, e.g. an unknown interval.
+var ErrBadRequest = errors.New("bad request")

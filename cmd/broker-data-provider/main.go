@@ -102,7 +102,7 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 
 	subs := subscribe.New(table, b, cfg.Universe, log)
 	f := feed.New(table, nc, subs.Spots(), subs.OnSpot, prev)
-	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Snapshot: f.Snapshot, Lease: subs.Lease})
+	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Snapshot: f.Snapshot, Lease: subs.Lease, History: b.History})
 	if err != nil {
 		return err
 	}

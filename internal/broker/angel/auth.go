@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"broker-data-provider/internal/config"
+	"broker-data-provider/internal/model"
 )
 
 const (
@@ -37,15 +38,20 @@ type Angel struct {
 	mu   sync.RWMutex
 	sess session
 
+	histMu    sync.Mutex
+	histLast  time.Time
+	histCache map[string][]model.Candle
+
 	pool *pool
 }
 
 func New(cfg config.Angel, dataDir string, log *slog.Logger) *Angel {
 	a := &Angel{
-		cfg:     cfg,
-		dataDir: dataDir,
-		log:     log.With("broker", "angelone"),
-		http:    &http.Client{Timeout: 60 * time.Second},
+		cfg:       cfg,
+		dataDir:   dataDir,
+		log:       log.With("broker", "angelone"),
+		http:      &http.Client{Timeout: 60 * time.Second},
+		histCache: map[string][]model.Candle{},
 	}
 	a.pool = newPool(a)
 	return a

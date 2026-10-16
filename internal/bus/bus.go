@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"broker-data-provider/internal/broker"
 	"broker-data-provider/internal/instruments"
 	"broker-data-provider/internal/model"
 )
@@ -18,6 +20,7 @@ const (
 	BarStream = "BARS"
 	MetaKV    = "meta"
 	maxSearch = 50
+	timeout   = 30 * time.Second
 )
 
 func Connect(url string, log *slog.Logger) (*nats.Conn, error) {
@@ -55,6 +58,7 @@ type Handlers struct {
 	Table    *instruments.Table
 	Snapshot func(subject string) []byte
 	Lease    func(tokens []string) (unknown []string)
+	History  func(ctx context.Context, ref, interval string, from, to time.Time) ([]model.Candle, error)
 }
 
 func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
@@ -101,6 +105,39 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 			}
 			ok(m, v)
 		},
+		"ref.history": func(m *nats.Msg) {
+			var req struct {
+				Token    string `json:"token"`
+				Interval string `json:"interval"`
+				From     string `json:"from"`
+				To       string `json:"to"`
+			}
+			if !decode(m, &req) {
+				return
+			}
+			i, found := h.Table.ByToken(req.Token)
+			if !found {
+				fail(m, "UNKNOWN_TOKEN", "no instrument "+req.Token)
+				return
+			}
+			from, ferr := parseTime(req.From, false)
+			to, terr := parseTime(req.To, true)
+			if ferr != nil || terr != nil {
+				fail(m, "BAD_REQUEST", "from/to must be YYYY-MM-DD or YYYY-MM-DD HH:MM (IST)")
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+			candles, err := h.History(ctx, h.Table.Ref[i], req.Interval, from, to)
+			switch {
+			case errors.Is(err, broker.ErrBadRequest):
+				fail(m, "BAD_REQUEST", err.Error())
+			case err != nil:
+				fail(m, "HISTORY_FAILED", err.Error())
+			default:
+				ok(m, candles)
+			}
+		},
 		"ref.instruments": func(m *nats.Msg) {
 			var req struct {
 				Tokens []string `json:"tokens"`
@@ -132,6 +169,21 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 		subs = append(subs, s)
 	}
 	return stop, nil
+}
+
+// parseTime reads an IST date or date-time; a bare 'to' date means the end of that day.
+func parseTime(s string, end bool) (time.Time, error) {
+	if s == "" && end {
+		return time.Now(), nil
+	}
+	if t, err := time.ParseInLocation("2006-01-02 15:04", s, model.IST); err == nil {
+		return t, nil
+	}
+	t, err := time.ParseInLocation(time.DateOnly, s, model.IST)
+	if end {
+		t = t.Add(24*time.Hour - time.Minute)
+	}
+	return t, err
 }
 
 func decode(m *nats.Msg, v any) bool {
