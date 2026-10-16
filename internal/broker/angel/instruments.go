@@ -1,6 +1,7 @@
 package angel
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -41,8 +42,13 @@ func (a *Angel) Instruments(ctx context.Context) ([]model.Listing, error) {
 		return nil, err
 	}
 	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, fmt.Errorf("angel instruments: %w", err)
+	}
+	defer zr.Close()
 
-	dec := json.NewDecoder(f)
+	dec := json.NewDecoder(zr)
 	if _, err := dec.Token(); err != nil {
 		return nil, fmt.Errorf("angel instruments: %w", err)
 	}
@@ -61,7 +67,7 @@ func (a *Angel) Instruments(ctx context.Context) ([]model.Listing, error) {
 
 func toListing(s *scrip) (model.Listing, bool) {
 	ex, ok := exchangeType[s.Exchange]
-	if !ok {
+	if !ok || s.Exchange == "BFO" && (s.Type == "FUTSTK" || s.Type == "OPTSTK") {
 		return model.Listing{}, false
 	}
 	in := model.Instrument{
@@ -100,11 +106,11 @@ func (a *Angel) scripMaster(ctx context.Context) (string, error) {
 	if err := os.MkdirAll(a.dataDir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(a.dataDir, "angel-instruments-"+model.Today()+".json")
+	path := filepath.Join(a.dataDir, "angel-instruments-"+model.Today()+".json.gz")
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
-	old, _ := filepath.Glob(filepath.Join(a.dataDir, "angel-instruments-*.json"))
+	old, _ := filepath.Glob(filepath.Join(a.dataDir, "angel-instruments-*"))
 	start := time.Now()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, scripMasterURL, nil)
 	resp, err := a.http.Do(req)
@@ -120,7 +126,11 @@ func (a *Angel) scripMaster(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	n, err := io.Copy(f, resp.Body)
+	zw := gzip.NewWriter(f)
+	n, err := io.Copy(zw, resp.Body)
+	if cerr := zw.Close(); err == nil {
+		err = cerr
+	}
 	f.Close()
 	if err != nil {
 		os.Remove(tmp)

@@ -48,3 +48,15 @@ func TestDecodeSnapQuote(t *testing.T) {
 		t.Errorf("ts %d", q.TS)
 	}
 }
+
+func TestBSEStockDerivativesSkippedButSensexKept(t *testing.T) {
+	stock := scrip{Token: "1", Symbol: "RELIANCE26OCT1400CE", Name: "RELIANCE", Expiry: "29OCT2026", Strike: "140000", Type: "OPTSTK", Exchange: "BFO"}
+	if _, ok := toListing(&stock); ok {
+		t.Fatal("BSE stock option kept")
+	}
+	sensex := scrip{Token: "2", Symbol: "SENSEX26OCT80000CE", Name: "SENSEX", Expiry: "29OCT2026", Strike: "8000000", Type: "OPTIDX", Exchange: "BFO"}
+	l, ok := toListing(&sensex)
+	if !ok || l.Token != "BFO:OPT:SENSEX:20261029:80000:CE" {
+		t.Fatalf("sensex %+v %v", l, ok)
+	}
+}
