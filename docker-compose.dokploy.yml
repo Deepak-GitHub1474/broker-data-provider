@@ -1,0 +1,32 @@
+services:
+  nats:
+    image: nats:2.11-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_PROVIDER_PASSWORD: ${NATS_PROVIDER_PASSWORD:?set in env}
+      NATS_SVAKOSH_PASSWORD: ${NATS_SVAKOSH_PASSWORD:?set in env}
+    volumes: ["nats-data:/data", "./nats.conf:/etc/nats/nats.conf:ro"]
+    restart: unless-stopped
+    networks:
+      default: {}
+      dokploy-network:
+        aliases: [broker-nats]
+
+  broker-data-provider:
+    build: .
+    env_file: .env
+    environment:
+      NATS_URL: nats://provider:${NATS_PROVIDER_PASSWORD}@nats:4222
+      DATA_DIR: /data
+    volumes: ["provider-data:/data"]
+    depends_on: [nats]
+    restart: unless-stopped
+    networks: [default]
+
+volumes:
+  nats-data:
+  provider-data:
+
+networks:
+  dokploy-network:
+    external: true
