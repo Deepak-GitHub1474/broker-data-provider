@@ -10,8 +10,8 @@ Broker WS ──► broker-data-provider (Go) ──► NATS ──► your back
 ## Run
 
 ```sh
-cp .env.example .env          # fill ANGEL_* values
-docker compose up -d nats     # NATS with JetStream, monitor on :8222
+cp .env.example .env          # fill ANGEL_* and NATS_* passwords
+docker compose up -d nats     # NATS on 127.0.0.1:4222, monitor on :8222
 go run ./cmd/broker-data-provider
 ```
 
@@ -20,7 +20,8 @@ Or everything in Docker: `docker compose --profile app up -d`.
 | Env | Default | |
 |---|---|---|
 | `ANGEL_CLIENT_ID`, `ANGEL_MPIN`, `ANGEL_TOTP_SECRET`, `ANGEL_API_KEY` | required | Angel One SmartAPI login |
-| `NATS_URL` | `nats://127.0.0.1:4222` | |
+| `NATS_PROVIDER_PASSWORD`, `NATS_SVAKOSH_PASSWORD` | required | NATS logins, see below |
+| `NATS_URL` | `nats://127.0.0.1:4222` | outside Docker: `nats://provider:<password>@127.0.0.1:4222` |
 | `DATA_DIR` | `data` | instrument file cache, closing OI |
 | `LOG_LEVEL` | `info` | `debug` for more |
 | `INDICES` | NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50, INDIAVIX, SENSEX, BANKEX | |
@@ -54,6 +55,15 @@ Every request reply is `{"ok":true,"data":...}` or `{"ok":false,"error":{"code",
 Quote fields: `ltp ltq atp volume open high low prev_close oi prev_oi bid bid_qty ask ask_qty total_buy_qty total_sell_qty upper_circuit lower_circuit high_52w low_52w`. Prices in rupees, `ts` in unix ms.
 
 Start-up for a consumer: subscribe `md.…` first, then request `snap.…`, and keep the newer value per field.
+
+## Who can read what
+
+Each backend has its own NATS login in `nats.conf`:
+
+- `provider` publishes market data and answers requests.
+- `svakosh` reads market data and sends requests; it cannot publish prices or change streams.
+
+To add a backend, copy the `svakosh` block with a new user and password env var, narrow `subscribe` if it needs less (e.g. `md.NSE.>` for equity only), add the env var to `docker-compose.yml`, and restart NATS.
 
 ## Logs
 
