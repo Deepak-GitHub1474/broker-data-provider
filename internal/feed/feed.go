@@ -220,6 +220,19 @@ func (f *Feed) Snapshot(subject string) []byte {
 	return append(b, ']')
 }
 
+func (f *Feed) LTP(idx int32) float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return float64(f.quotes[idx].V[model.LTP]) / 100
+}
+
+func (f *Feed) Turnover(idx int32) float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	q := &f.quotes[idx]
+	return float64(q.V[model.Volume]) * float64(q.V[model.LTP]) / 100
+}
+
 func (f *Feed) OpenInterest() map[string]int64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()

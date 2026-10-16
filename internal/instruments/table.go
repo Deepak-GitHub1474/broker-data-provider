@@ -42,7 +42,6 @@ func Build(listings []model.Listing) (*Table, error) {
 		Subject:    make([]string, len(listings)),
 		BarSubject: make([]string, len(listings)),
 		Ref:        make([]string, len(listings)),
-		search:     make([]string, len(listings)),
 		byRef:      make(map[string]int32, len(listings)),
 		byToken:    make(map[string]int32, len(listings)),
 		bySubject:  map[string][]int32{},
@@ -58,7 +57,6 @@ func Build(listings []model.Listing) (*Table, error) {
 		t.Ref[i] = l.Ref
 		t.Subject[i] = "md." + l.Exchange + "." + l.Underlying
 		t.BarSubject[i] = "bar." + l.Exchange + "." + l.Underlying
-		t.search[i] = strings.ToUpper(l.Token + " " + l.Symbol)
 		t.byToken[l.Token] = idx
 		t.byRef[l.Ref] = idx
 		t.bySubject[t.Subject[i]] = append(t.bySubject[t.Subject[i]], idx)

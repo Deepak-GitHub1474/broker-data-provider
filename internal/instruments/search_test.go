@@ -1,31 +1,66 @@
 package instruments
 
 import (
+	"strings"
 	"testing"
 
 	"broker-data-provider/internal/model"
 )
 
-func TestSearchOrdersStocksBeforeOptions(t *testing.T) {
-	mk := func(ex, kind, und, exp string, strike float64, ot, ref string) model.Listing {
-		in := model.Instrument{Exchange: ex, Kind: kind, Underlying: und, Expiry: exp, Strike: strike, OptionType: ot}
-		in.Token = model.TokenOf(ex, kind, und, exp, strike, ot)
-		return model.Listing{Instrument: in, Ref: ref}
+type fakeLive map[int32]float64
+
+func (f fakeLive) LTP(i int32) float64      { return f[i] }
+func (f fakeLive) Turnover(i int32) float64 { return f[i] }
+
+func mk(ex, kind, und, exp string, strike float64, ot, ref string) model.Listing {
+	in := model.Instrument{Exchange: ex, Kind: kind, Underlying: und, Expiry: exp, Strike: strike, OptionType: ot}
+	in.Token = model.TokenOf(ex, kind, und, exp, strike, ot)
+	return model.Listing{Instrument: in, Ref: ref}
+}
+
+func tokens(in []model.Instrument) []string {
+	out := make([]string, len(in))
+	for i, x := range in {
+		out[i] = x.Token
 	}
+	return out
+}
+
+func TestSmartSearch(t *testing.T) {
 	tb, err := Build([]model.Listing{
-		mk("NFO", model.Option, "NIFTY", "2026-10-27", 25000, "CE", "2|3"),
-		mk("NFO", model.Option, "NIFTY", "2026-10-20", 25000, "CE", "2|2"),
-		mk("NSE", model.Index, "NIFTY", "", 0, "", "1|1"),
+		mk("NSE", model.Index, "NIFTY", "", 0, "", "0"),
+		mk("NSE", model.Index, "FINNIFTY", "", 0, "", "1"),
+		mk("NFO", model.Option, "NIFTY", "2026-10-27", 23100, "PE", "2"),
+		mk("NFO", model.Option, "NIFTY", "2026-10-27", 23100, "CE", "3"),
+		mk("NFO", model.Option, "NIFTY", "2026-10-20", 23100, "CE", "4"),
+		mk("NFO", model.Option, "FINNIFTY", "2026-10-20", 23100, "CE", "5"),
+		mk("NFO", model.Option, "NIFTY", "2026-10-20", 20000, "CE", "6"),
+		mk("NSE", model.Equity, "MARUTI", "", 0, "", "7"),
+		mk("NSE", model.Equity, "AXISBANK", "", 0, "", "8"),
+		mk("NSE", model.Index, "BANKNIFTY", "", 0, "", "9"),
+		mk("NSE", model.Equity, "AUBANK", "", 0, "", "10"),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := tb.Search("nifty 25000 ce", 10)
-	if len(got) != 2 || got[0].Expiry != "2026-10-20" {
-		t.Fatalf("%+v", got)
+	live := fakeLive{0: 23110, 1: 25300, 8: 900, 10: 100}
+
+	got := tokens(tb.Search("23100", 10, live))
+	want := []string{"NFO:OPT:NIFTY:20261020:23100:CE", "NFO:OPT:NIFTY:20261027:23100:CE", "NFO:OPT:NIFTY:20261027:23100:PE", "NFO:OPT:FINNIFTY:20261020:23100:CE"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("23100: %v", got)
 	}
-	if all := tb.Search("nifty", 10); all[0].Kind != model.Index {
-		t.Fatalf("index not first: %+v", all[0])
+	if got := tokens(tb.Search("nifty ce", 2, live)); got[0] != "NFO:OPT:NIFTY:20261020:23100:CE" || got[1] != "NFO:OPT:NIFTY:20261020:20000:CE" {
+		t.Fatalf("nifty ce: %v", got)
+	}
+	if got := tokens(tb.Search("nifty 27 oct pe", 5, live)); len(got) != 1 || got[0] != "NFO:OPT:NIFTY:20261027:23100:PE" {
+		t.Fatalf("expiry day: %v", got)
+	}
+	if got := tokens(tb.Search("maruti", 5, live)); len(got) != 1 || got[0] != "NSE:EQ:MARUTI" {
+		t.Fatalf("maruti read as a month: %v", got)
+	}
+	if got := tokens(tb.Search("bank", 5, live)); strings.Join(got, ",") != "NSE:IDX:BANKNIFTY,NSE:EQ:AXISBANK,NSE:EQ:AUBANK" {
+		t.Fatalf("bank: %v", got)
 	}
 	if _, err := Build([]model.Listing{mk("NSE", model.Index, "X", "", 0, "", "1|1"), mk("NSE", model.Index, "X", "", 0, "", "1|9")}); err == nil {
 		t.Fatal("duplicate token accepted")

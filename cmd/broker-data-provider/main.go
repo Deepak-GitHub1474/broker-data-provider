@@ -124,7 +124,7 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 		f.WatchDepth(idxs, time.Now().Add(subscribe.LeaseTTL).UnixMilli())
 		return unknown
 	}
-	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Snapshot: f.Snapshot, Lease: subs.Lease, Depth: depth, History: b.History})
+	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Live: f, Snapshot: f.Snapshot, Lease: subs.Lease, Depth: depth, History: b.History})
 	if err != nil {
 		return err
 	}

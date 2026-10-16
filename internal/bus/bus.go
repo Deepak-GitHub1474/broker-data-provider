@@ -56,6 +56,7 @@ func Setup(ctx context.Context, nc *nats.Conn) (jetstream.KeyValue, error) {
 
 type Handlers struct {
 	Table    *instruments.Table
+	Live     instruments.Live
 	Snapshot func(subject string) []byte
 	Lease    func(tokens []string) (unknown []string)
 	Depth    func(tokens []string) (unknown []string)
@@ -99,7 +100,7 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 			if req.Limit <= 0 || req.Limit > maxSearch {
 				req.Limit = maxSearch
 			}
-			ok(m, h.Table.Search(req.Q, req.Limit))
+			ok(m, h.Table.Search(req.Q, req.Limit, h.Live))
 		},
 		"ref.chain": func(m *nats.Msg) {
 			var req struct {

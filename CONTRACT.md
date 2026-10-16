@@ -55,6 +55,11 @@ Live messages carry `token`, `ts` and only the fields that changed. A field that
 | `ref.search` · `ref.chain` · `ref.instruments` · `ref.history` | request: instruments, chains, candles |
 | KV `meta` key `fii_dii` | daily FII/DII, 64 days history |
 
+### `ref.search`
+
+`{"q":"nifty 27 oct 23100 pe","limit":30}`. Words are read as: a number is a strike (or an expiry day when next to a month), `CE`/`PE`/`CALL`/`PUT` an option type, `FUT` futures, `JAN`..`DEC` an expiry month, anything else part of the underlying name.
+Ranking: exact name, then index › stock › future › option, then strikes closest to the live price, nearest expiry, CE before PE, live traded value, starts-with over contains. Options take at most a third of the results unless the query asks for options.
+
 Every request reply is `{"ok":true,"data":...}` or `{"ok":false,"error":{"code":"UPPER_SNAKE","message":"plain sentence"}}`.
 
 ## How the standard is kept
