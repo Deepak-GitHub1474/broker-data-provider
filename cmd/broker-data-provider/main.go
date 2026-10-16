@@ -24,6 +24,9 @@ import (
 // Each day starts fresh at this IST hour so no state carries over.
 const dayStartHour = 8
 
+// Repeated failed logins can lock the broker account, so retries slow down.
+const maxRetry = 30 * time.Minute
+
 func main() {
 	cfg, err := config.Load()
 	log := newLogger(cfg.LogLevel)
@@ -52,6 +55,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	go reference.KeepFiiDii(ctx, kv, log)
 
+	retry := time.Minute
 	for ctx.Err() == nil {
 		dayCtx, cancel := context.WithDeadline(ctx, nextDayStart(time.Now()))
 		err := runDay(dayCtx, cfg, log, nc)
@@ -60,12 +64,14 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		case ctx.Err() != nil:
 			return nil
 		case dayCtx.Err() == nil && err != nil:
-			log.Error("session failed, retrying in 1 minute", "err", err)
+			log.Error("session failed, retrying", "err", err, "in", retry.String())
 			select {
 			case <-ctx.Done():
-			case <-time.After(time.Minute):
+			case <-time.After(retry):
 			}
+			retry = min(retry*2, maxRetry)
 		default:
+			retry = time.Minute
 			log.Info("new trading day, starting a fresh session")
 		}
 	}
