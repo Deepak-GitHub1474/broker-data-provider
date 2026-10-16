@@ -36,10 +36,10 @@ func Connect(url string, log *slog.Logger) (*nats.Conn, error) {
 	)
 }
 
-func Setup(ctx context.Context, nc *nats.Conn) (jetstream.KeyValue, error) {
+func Setup(ctx context.Context, nc *nats.Conn) (jetstream.JetStream, jetstream.KeyValue, error) {
 	js, err := jetstream.New(nc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:     BarStream,
@@ -48,10 +48,11 @@ func Setup(ctx context.Context, nc *nats.Conn) (jetstream.KeyValue, error) {
 		Storage:  jetstream.FileStorage,
 		Discard:  jetstream.DiscardOld,
 	}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// Keeps 64 days of FII/DII history.
-	return js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: MetaKV, Storage: jetstream.FileStorage, History: 64})
+	kv, err := js.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{Bucket: MetaKV, Storage: jetstream.FileStorage, History: 64})
+	return js, kv, err
 }
 
 type Handlers struct {
@@ -61,6 +62,7 @@ type Handlers struct {
 	Lease    func(tokens []string) (unknown []string)
 	Depth    func(tokens []string) (unknown []string)
 	History  func(ctx context.Context, ref, interval string, from, to time.Time) ([]model.Candle, error)
+	Bars     *Bars
 }
 
 func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
@@ -152,6 +154,29 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 			default:
 				ok(m, candles)
 			}
+		},
+		"ref.bars": func(m *nats.Msg) {
+			var req struct {
+				Subject  string `json:"subject"`
+				Prefix   string `json:"prefix"`
+				Interval int    `json:"interval"`
+			}
+			if !decode(m, &req) {
+				return
+			}
+			if req.Subject == "" || strings.ContainsAny(req.Subject, "*> ") {
+				fail(m, "BAD_REQUEST", "subject must be one underlying, e.g. NFO.NIFTY")
+				return
+			}
+			req.Interval = min(max(req.Interval, 1), 60)
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+			bars, err := h.Bars.Today(ctx, req.Subject, req.Prefix, req.Interval)
+			if err != nil {
+				fail(m, "BARS_FAILED", err.Error())
+				return
+			}
+			ok(m, bars)
 		},
 		"ref.instruments": func(m *nats.Msg) {
 			var req struct {

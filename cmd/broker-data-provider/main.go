@@ -50,16 +50,17 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	defer nc.Drain()
-	kv, err := bus.Setup(ctx, nc)
+	js, kv, err := bus.Setup(ctx, nc)
 	if err != nil {
 		return err
 	}
 	go reference.KeepFiiDii(ctx, kv, log)
+	bars := bus.NewBars(js)
 
 	retry := time.Minute
 	for ctx.Err() == nil {
 		dayCtx, cancel := context.WithDeadline(ctx, nextDayStart(time.Now()))
-		err := runDay(dayCtx, cfg, log, nc)
+		err := runDay(dayCtx, cfg, log, nc, bars)
 		cancel()
 		switch {
 		case ctx.Err() != nil:
@@ -79,7 +80,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	return nil
 }
 
-func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn) error {
+func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn, bars *bus.Bars) error {
 	b := angel.New(cfg.Angel, cfg.DataDir, log)
 	if err := b.Login(ctx); err != nil {
 		return err
@@ -124,7 +125,7 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 		f.WatchDepth(idxs, time.Now().Add(subscribe.LeaseTTL).UnixMilli())
 		return unknown
 	}
-	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Live: f, Snapshot: f.Snapshot, Lease: subs.Lease, Depth: depth, History: b.History})
+	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Live: f, Snapshot: f.Snapshot, Lease: subs.Lease, Depth: depth, History: b.History, Bars: bars})
 	if err != nil {
 		return err
 	}

@@ -53,6 +53,7 @@ Live messages carry `token`, `ts` and only the fields that changed. A field that
 | `snap.<EXCH>.<UNDERLYING>` · `snap.<EXCH>.>` | request: full quotes |
 | `ctl.subscribe` · `ctl.depth` | request: stream tokens for 3 minutes, ask again to renew |
 | `ref.search` · `ref.chains` · `ref.chain` · `ref.instruments` · `ref.history` | request: instruments, chain list, one chain, candles |
+| `ref.bars` | request `{"subject":"NFO.NIFTY","prefix":"NFO:OPT:NIFTY:20261020:","interval":5}`: today's session bars per token as `[ts, open, high, low, close, volume, oi]`, from the provider's own store (no broker call) |
 | KV `meta` key `fii_dii` | daily FII/DII, 64 days history |
 
 ### `ref.search`
