@@ -37,9 +37,10 @@ func NewBars(js jetstream.JetStream) *Bars {
 }
 
 // Today returns today's session bars (09:15-15:30 IST) on subject (e.g. NFO.NIFTY) for
-// tokens starting with prefix, merged into interval-minute buckets.
-func (b *Bars) Today(ctx context.Context, subject, prefix string, interval int) (map[string][]Bar, error) {
-	key := subject + "|" + prefix + "|" + strconv.Itoa(interval)
+// tokens starting with prefix, merged into interval-minute buckets; minutes > 0 keeps
+// only that many recent minutes.
+func (b *Bars) Today(ctx context.Context, subject, prefix string, interval, minutes int) (map[string][]Bar, error) {
+	key := subject + "|" + prefix + "|" + strconv.Itoa(interval) + "|" + strconv.Itoa(minutes)
 	b.mu.Lock()
 	if c, ok := b.cache[key]; ok && time.Since(c.at) < barsCacheFor {
 		b.mu.Unlock()
@@ -50,6 +51,11 @@ func (b *Bars) Today(ctx context.Context, subject, prefix string, interval int) 
 	now := time.Now().In(model.IST)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 9, 15, 0, 0, model.IST)
 	end := start.Add(6*time.Hour + 15*time.Minute).UnixMilli()
+	if minutes > 0 {
+		if recent := now.Add(-time.Duration(minutes) * time.Minute); recent.After(start) {
+			start = recent
+		}
+	}
 	cons, err := b.js.OrderedConsumer(ctx, BarStream, jetstream.OrderedConsumerConfig{
 		FilterSubjects: []string{"bar." + subject},
 		DeliverPolicy:  jetstream.DeliverByStartTimePolicy,

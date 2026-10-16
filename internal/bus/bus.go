@@ -160,6 +160,7 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 				Subject  string `json:"subject"`
 				Prefix   string `json:"prefix"`
 				Interval int    `json:"interval"`
+				Minutes  int    `json:"minutes"`
 			}
 			if !decode(m, &req) {
 				return
@@ -171,7 +172,7 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 			req.Interval = min(max(req.Interval, 1), 60)
 			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
-			bars, err := h.Bars.Today(ctx, req.Subject, req.Prefix, req.Interval)
+			bars, err := h.Bars.Today(ctx, req.Subject, req.Prefix, req.Interval, max(req.Minutes, 0))
 			if err != nil {
 				fail(m, "BARS_FAILED", err.Error())
 				return
