@@ -1,0 +1,174 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/nats-io/nats.go"
+
+	"broker-data-provider/internal/broker/angel"
+	"broker-data-provider/internal/bus"
+	"broker-data-provider/internal/config"
+	"broker-data-provider/internal/feed"
+	"broker-data-provider/internal/health"
+	"broker-data-provider/internal/instruments"
+	"broker-data-provider/internal/model"
+	"broker-data-provider/internal/reference"
+	"broker-data-provider/internal/subscribe"
+)
+
+// Each day starts fresh at this IST hour so no state carries over.
+const dayStartHour = 8
+
+func main() {
+	cfg, err := config.Load()
+	log := newLogger(cfg.LogLevel)
+	if err != nil {
+		log.Error("config", "err", err)
+		os.Exit(1)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, cfg, log); err != nil && ctx.Err() == nil {
+		log.Error("stopped", "err", err)
+		os.Exit(1)
+	}
+	log.Info("shut down")
+}
+
+func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	nc, err := bus.Connect(cfg.NatsURL, log)
+	if err != nil {
+		return err
+	}
+	defer nc.Drain()
+	kv, err := bus.Setup(ctx, nc)
+	if err != nil {
+		return err
+	}
+	go reference.KeepFiiDii(ctx, kv, log)
+
+	for ctx.Err() == nil {
+		dayCtx, cancel := context.WithDeadline(ctx, nextDayStart(time.Now()))
+		err := runDay(dayCtx, cfg, log, nc)
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case dayCtx.Err() == nil && err != nil:
+			log.Error("session failed, retrying in 1 minute", "err", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Minute):
+			}
+		default:
+			log.Info("new trading day, starting a fresh session")
+		}
+	}
+	return nil
+}
+
+func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn) error {
+	b := angel.New(cfg.Angel, cfg.DataDir, log)
+	if err := b.Login(ctx); err != nil {
+		return err
+	}
+	start := time.Now()
+	listings, err := b.Instruments(ctx)
+	if err != nil {
+		return err
+	}
+	table, err := instruments.Build(listings)
+	if err != nil {
+		return err
+	}
+	listings = nil
+	log.Info("instruments ready", "count", len(table.List), "option_chains", len(table.Chains),
+		"took", time.Since(start).Round(time.Millisecond).String())
+
+	today := model.Today()
+	prev := map[int32]int64{}
+	byToken, file := reference.LoadPrevOI(cfg.DataDir, today)
+	for tok, oi := range byToken {
+		if i, ok := table.ByToken(tok); ok {
+			prev[i] = oi
+		}
+	}
+	log.Info("previous OI loaded", "file", file, "tokens", len(prev))
+
+	subs := subscribe.New(table, b, cfg.Universe, log)
+	f := feed.New(table, nc, subs.Spots(), subs.OnSpot, prev)
+	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Snapshot: f.Snapshot, Lease: subs.Lease})
+	if err != nil {
+		return err
+	}
+	defer stop()
+	defer saveOI(cfg.DataDir, today, f, log)
+
+	go health.Report(ctx, log, b, f)
+	go subs.Sweep(ctx)
+	go flushBars(ctx, f)
+	go saveOIAfterClose(ctx, cfg.DataDir, today, f, log)
+	subs.Start()
+	return b.Run(ctx, f.OnQuote)
+}
+
+// Bars close 3 s after the minute so late exchange timestamps still fit.
+func flushBars(ctx context.Context, f *feed.Feed) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			f.FlushBars(now.Add(-3 * time.Second).UnixMilli())
+		}
+	}
+}
+
+func saveOIAfterClose(ctx context.Context, dir, today string, f *feed.Feed, log *slog.Logger) {
+	now := time.Now().In(model.IST)
+	at := time.Date(now.Year(), now.Month(), now.Day(), 15, 35, 0, 0, model.IST)
+	if now.After(at) {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(at.Sub(now)):
+		saveOI(dir, today, f, log)
+	}
+}
+
+// Only after 15:30 IST, since it becomes tomorrow's prev_oi.
+func saveOI(dir, today string, f *feed.Feed, log *slog.Logger) {
+	now := time.Now().In(model.IST)
+	if now.Format(time.DateOnly) != today || now.Hour()*60+now.Minute() < 15*60+30 {
+		return
+	}
+	oi := f.OpenInterest()
+	if err := reference.SaveOI(dir, today, oi); err != nil {
+		log.Warn("closing OI not saved", "err", err)
+		return
+	}
+	log.Info("closing OI saved", "tokens", len(oi))
+}
+
+func nextDayStart(now time.Time) time.Time {
+	n := now.In(model.IST)
+	at := time.Date(n.Year(), n.Month(), n.Day(), dayStartHour, 0, 0, 0, model.IST)
+	if !n.Before(at) {
+		at = at.AddDate(0, 0, 1)
+	}
+	return at
+}
+
+func newLogger(level string) *slog.Logger {
+	var l slog.Level
+	l.UnmarshalText([]byte(level))
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: l}))
+}

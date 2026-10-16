@@ -1,0 +1,60 @@
+# broker-data-provider
+
+Live market data from brokers, published on NATS for any backend.
+Broker: Angel One (Upstox next).
+
+```
+Broker WS ──► broker-data-provider (Go) ──► NATS ──► your backend
+```
+
+## Run
+
+```sh
+cp .env.example .env          # fill ANGEL_* values
+docker compose up -d nats     # NATS with JetStream, monitor on :8222
+go run ./cmd/broker-data-provider
+```
+
+Or everything in Docker: `docker compose --profile app up -d`.
+
+| Env | Default | |
+|---|---|---|
+| `ANGEL_CLIENT_ID`, `ANGEL_MPIN`, `ANGEL_TOTP_SECRET`, `ANGEL_API_KEY` | required | Angel One SmartAPI login |
+| `NATS_URL` | `nats://127.0.0.1:4222` | |
+| `DATA_DIR` | `data` | instrument file cache, closing OI |
+| `LOG_LEVEL` | `info` | `debug` for more |
+| `INDICES` | NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50, INDIAVIX, SENSEX, BANKEX | |
+| `OPTION_UNDERLYINGS` | NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, SENSEX | ATM ± 20 strikes, 2 expiries |
+
+Each day at 08:00 IST it logs in again and reloads instruments.
+
+## Token
+
+One id per instrument, the same for every broker:
+
+```
+NSE:IDX:NIFTY   NSE:EQ:RELIANCE   NFO:FUT:NIFTY:20261027   NFO:OPT:NIFTY:20261027:25000:CE
+```
+
+## NATS contract
+
+| Subject | Kind | Payload |
+|---|---|---|
+| `md.<EXCH>.<UNDERLYING>` | publish | changed fields only: `{"token","ts",...}` |
+| `bar.<EXCH>.<UNDERLYING>` | publish, stored 24 h in stream `BARS` | `{"token","ts","open","high","low","close","volume","oi"}` per minute |
+| `snap.<EXCH>.<UNDERLYING>` (or `snap.NSE.>`) | request | full quotes for that subject |
+| `ctl.subscribe` | request `{"tokens":[...]}` | stream them for 3 min; ask again to renew |
+| `ref.search` | request `{"q":"nifty 25000 ce","limit":20}` | instruments |
+| `ref.chain` | request `{"exchange":"NFO","underlying":"NIFTY"}` | spot, expiries, strikes, lot size |
+| `ref.instruments` | request `{"tokens":[...]}` | instruments |
+| KV `meta` key `fii_dii` | read (64 days history) | `[{"date","category","buy","sell","net"}]` |
+
+Every request reply is `{"ok":true,"data":...}` or `{"ok":false,"error":{"code","message"}}`.
+
+Quote fields: `ltp ltq atp volume open high low prev_close oi prev_oi bid bid_qty ask ask_qty total_buy_qty total_sell_qty upper_circuit lower_circuit high_52w low_52w`. Prices in rupees, `ts` in unix ms.
+
+Start-up for a consumer: subscribe `md.…` first, then request `snap.…`, and keep the newer value per field.
+
+## Logs
+
+JSON lines. One `health` line per minute: sockets, tokens, messages per second. Errors say what failed and why.
