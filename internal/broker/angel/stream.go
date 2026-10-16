@@ -199,7 +199,7 @@ func (a *Angel) stream(ctx context.Context, c *conn, on broker.OnQuote) error {
 	ws, resp, err := websocket.DefaultDialer.DialContext(ctx, streamURL, h)
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
-			if lerr := a.Login(ctx); lerr != nil {
+			if lerr := a.relogin(ctx); lerr != nil {
 				return lerr
 			}
 		}

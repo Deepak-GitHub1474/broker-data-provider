@@ -35,8 +35,9 @@ type Angel struct {
 	log     *slog.Logger
 	http    *http.Client
 
-	mu   sync.RWMutex
-	sess session
+	mu        sync.RWMutex
+	sess      session
+	lastLogin time.Time
 
 	histMu    sync.Mutex
 	histLast  time.Time
@@ -91,9 +92,21 @@ func (a *Angel) Login(ctx context.Context) error {
 	}
 	a.mu.Lock()
 	a.sess = session{jwt: strings.TrimPrefix(out.Data.JWT, "Bearer "), feed: out.Data.Feed}
+	a.lastLogin = time.Now()
 	a.mu.Unlock()
 	a.log.Info("login ok", "client", a.cfg.ClientID)
 	return nil
+}
+
+// relogin logs in again at most once per 5 minutes, so rejected sockets cannot flood Angel with logins.
+func (a *Angel) relogin(ctx context.Context) error {
+	a.mu.RLock()
+	recent := time.Since(a.lastLogin) < 5*time.Minute
+	a.mu.RUnlock()
+	if recent {
+		return nil
+	}
+	return a.Login(ctx)
 }
 
 func (a *Angel) session() session {
