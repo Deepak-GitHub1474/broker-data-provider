@@ -50,9 +50,14 @@ func (b *Bars) Today(ctx context.Context, subject, prefix string, interval, minu
 
 	now := time.Now().In(model.IST)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 9, 15, 0, 0, model.IST)
-	end := start.Add(6*time.Hour + 15*time.Minute).UnixMilli()
+	close := start.Add(6*time.Hour + 15*time.Minute)
+	end := close.UnixMilli()
 	if minutes > 0 {
-		if recent := now.Add(-time.Duration(minutes) * time.Minute); recent.After(start) {
+		last := now
+		if now.After(close) {
+			last = close
+		}
+		if recent := last.Add(-time.Duration(minutes) * time.Minute); recent.After(start) {
 			start = recent
 		}
 	}
