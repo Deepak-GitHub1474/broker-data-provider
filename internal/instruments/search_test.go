@@ -39,6 +39,8 @@ func TestSmartSearch(t *testing.T) {
 		mk("NSE", model.Equity, "AXISBANK", "", 0, "", "8"),
 		mk("NSE", model.Index, "BANKNIFTY", "", 0, "", "9"),
 		mk("NSE", model.Equity, "AUBANK", "", 0, "", "10"),
+		mk("NSE", model.Equity, "TCS", "", 0, "", "11"),
+		mk("NFO", model.Option, "TCS", "2026-10-27", 2310, "CE", "12"),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +51,21 @@ func TestSmartSearch(t *testing.T) {
 	want := []string{"NFO:OPT:NIFTY:20261020:23100:CE", "NFO:OPT:NIFTY:20261027:23100:CE", "NFO:OPT:NIFTY:20261027:23100:PE", "NFO:OPT:FINNIFTY:20261020:23100:CE"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("23100: %v", got)
+	}
+	if got := tokens(tb.Search("231", 3, live)); strings.Join(got, ",") != "NFO:OPT:NIFTY:20261020:23100:CE,NFO:OPT:NIFTY:20261027:23100:CE,NFO:OPT:NIFTY:20261027:23100:PE" {
+		t.Fatalf("partial strike should prefer index options: %v", got)
+	}
+	if got := tokens(tb.Search("2310", 5, live)); got[0] != "NFO:OPT:NIFTY:20261020:23100:CE" || got[len(got)-1] != "NFO:OPT:TCS:20261027:2310:CE" {
+		t.Fatalf("index options first, then stock options: %v", got)
+	}
+	if got := tokens(tb.Search("nifty23100ce", 1, live)); got[0] != "NFO:OPT:NIFTY:20261020:23100:CE" {
+		t.Fatalf("joined words: %v", got)
+	}
+	if got := tokens(tb.Search("bank nifty", 1, live)); got[0] != "NSE:IDX:BANKNIFTY" {
+		t.Fatalf("phrase: %v", got)
+	}
+	if got := tokens(tb.Search("nifty 50", 1, live)); got[0] != "NSE:IDX:NIFTY" {
+		t.Fatalf("nifty 50: %v", got)
 	}
 	if got := tokens(tb.Search("nifty ce", 2, live)); got[0] != "NFO:OPT:NIFTY:20261020:23100:CE" || got[1] != "NFO:OPT:NIFTY:20261020:20000:CE" {
 		t.Fatalf("nifty ce: %v", got)

@@ -58,8 +58,8 @@ Live messages carry `token`, `ts` and only the fields that changed. A field that
 
 ### `ref.search`
 
-`{"q":"nifty 27 oct 23100 pe","limit":30}`. Words are read as: a number is a strike (or an expiry day when next to a month), `CE`/`PE`/`CALL`/`PUT` an option type, `FUT` futures, `JAN`..`DEC` an expiry month, anything else part of the underlying name.
-Ranking: exact name, then index › stock › future › option, then strikes closest to the live price, nearest expiry, CE before PE, live traded value, starts-with over contains. Options take at most a third of the results unless the query asks for options.
+`{"q":"nifty 27 oct 23100 pe","limit":30}`. Words are read as: a number is a strike, also matching strikes it starts as you type (`2300` → 2300 and 23000), or an expiry day next to a month; `CE`/`PE`/`CALL`/`PUT` an option type; `FUT` futures; `JAN`..`DEC` an expiry month; anything else part of the underlying name. Joined words split (`nifty23000ce`) unless they are a real name (`360ONE`), and common phrases map to names (`bank nifty` → BANKNIFTY, `nifty 50` → NIFTY, `sensex 50` → SENSEX50).
+Ranking: exact name, then index › stock › future › option, index underlyings before stocks, exact strike before partial, strikes closest to the live price, nearest expiry, CE before PE, live traded value, starts-with over contains. Options take at most a third of the results unless the query asks for options.
 
 Every request reply is `{"ok":true,"data":...}` or `{"ok":false,"error":{"code":"UPPER_SNAKE","message":"plain sentence"}}`.
 

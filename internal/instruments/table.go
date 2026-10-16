@@ -15,10 +15,11 @@ type Table struct {
 	Ref        []string
 	search     []string
 
-	byRef     map[string]int32
-	byToken   map[string]int32
-	bySubject map[string][]int32
-	Chains    []*Chain
+	byRef       map[string]int32
+	underlyings map[string]struct{}
+	byToken     map[string]int32
+	bySubject   map[string][]int32
+	Chains      []*Chain
 }
 
 type Chain struct {
@@ -38,13 +39,14 @@ var spotExchange = map[string]string{"NFO": "NSE", "BFO": "BSE"}
 
 func Build(listings []model.Listing) (*Table, error) {
 	t := &Table{
-		List:       make([]model.Instrument, len(listings)),
-		Subject:    make([]string, len(listings)),
-		BarSubject: make([]string, len(listings)),
-		Ref:        make([]string, len(listings)),
-		byRef:      make(map[string]int32, len(listings)),
-		byToken:    make(map[string]int32, len(listings)),
-		bySubject:  map[string][]int32{},
+		List:        make([]model.Instrument, len(listings)),
+		Subject:     make([]string, len(listings)),
+		BarSubject:  make([]string, len(listings)),
+		Ref:         make([]string, len(listings)),
+		byRef:       make(map[string]int32, len(listings)),
+		underlyings: map[string]struct{}{},
+		byToken:     make(map[string]int32, len(listings)),
+		bySubject:   map[string][]int32{},
 	}
 	type chainKey struct{ exchange, underlying string }
 	chains := map[chainKey]map[string]*Expiry{}
@@ -59,6 +61,7 @@ func Build(listings []model.Listing) (*Table, error) {
 		t.BarSubject[i] = "bar." + l.Exchange + "." + l.Underlying
 		t.byToken[l.Token] = idx
 		t.byRef[l.Ref] = idx
+		t.underlyings[l.Underlying] = struct{}{}
 		t.bySubject[t.Subject[i]] = append(t.bySubject[t.Subject[i]], idx)
 		if l.Kind == model.Option {
 			k := chainKey{l.Exchange, l.Underlying}

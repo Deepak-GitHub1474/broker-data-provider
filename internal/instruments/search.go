@@ -25,18 +25,64 @@ type Live interface {
 	Turnover(idx int32) float64
 }
 
+// Phrases people type for an underlying; matched on whole words.
+var phrases = []struct{ words, name string }{
+	{"NIFTY NEXT 50", "NIFTYNXT50"},
+	{"NIFTY BANK", "BANKNIFTY"},
+	{"BANK NIFTY", "BANKNIFTY"},
+	{"FIN NIFTY", "FINNIFTY"},
+	{"NIFTY FIN", "FINNIFTY"},
+	{"MIDCAP NIFTY", "MIDCPNIFTY"},
+	{"NIFTY MIDCAP", "MIDCPNIFTY"},
+	{"SENSEX 50", "SENSEX50"},
+	{"NIFTY 50", "NIFTY"},
+}
+
+// words splits the query into upper-case words, also splitting letter/digit runs
+// (NIFTY23000CE) unless the run is a known underlying name such as 360ONE.
+func (t *Table) words(q string) []string {
+	text := " " + strings.Join(strings.Fields(strings.ToUpper(q)), " ") + " "
+	for _, p := range phrases {
+		text = strings.ReplaceAll(text, " "+p.words+" ", " "+p.name+" ")
+	}
+	var out []string
+	for _, w := range strings.Fields(text) {
+		if _, known := t.underlyings[w]; known || !mixed(w) {
+			out = append(out, w)
+			continue
+		}
+		start := 0
+		for i := 1; i < len(w); i++ {
+			if isDigit(w[i]) != isDigit(w[i-1]) && w[i] != '.' && w[i-1] != '.' {
+				out = append(out, w[start:i])
+				start = i
+			}
+		}
+		out = append(out, w[start:])
+	}
+	return out
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+func mixed(w string) bool {
+	digits := strings.IndexFunc(w, func(r rune) bool { return r >= '0' && r <= '9' }) >= 0
+	letters := strings.IndexFunc(w, func(r rune) bool { return r >= 'A' && r <= 'Z' }) >= 0
+	return digits && letters
+}
+
 type query struct {
 	names      []string
 	strike     float64
+	strikeText string
 	optionType string
 	future     bool
 	month      time.Month
 	day        int
 }
 
-func parseQuery(q string) query {
+func parseQuery(words []string) query {
 	var out query
-	words := strings.Fields(strings.ToUpper(q))
 	for i, w := range words {
 		if m, ok := months[w]; ok {
 			out.month = m
@@ -59,7 +105,7 @@ func parseQuery(q string) query {
 			if n <= 31 && n == float64(int(n)) && (nextIsMonth || prevIsMonth) {
 				out.day = int(n)
 			} else {
-				out.strike = n
+				out.strike, out.strikeText = n, w
 			}
 			continue
 		}
@@ -73,6 +119,8 @@ type hit struct {
 	name      int
 	prefix    int
 	kind      int
+	stock     int
+	partial   int
 	distance  float64
 	expiry    string
 	gap       float64
@@ -80,14 +128,29 @@ type hit struct {
 	turnover  float64
 }
 
-// Search understands strikes, CE/PE, FUT, months and expiry days; ranks exact names first,
-// then instrument kind, closeness to the money, nearest expiry, live traded value, prefix over contains.
+// Search understands strikes (a number also matches strikes it starts, as typed), CE/PE, FUT,
+// months and expiry days. Ranking: exact name, kind, index before stock underlyings, exact
+// strike, closeness to the money, nearest expiry, CE before PE, traded value, prefix over contains.
 func (t *Table) Search(q string, limit int, live Live) []model.Instrument {
-	p := parseQuery(q)
+	p := parseQuery(t.words(q))
 	if len(p.names) == 0 && p.strike == 0 {
 		return nil
 	}
 	derivative := p.strike > 0 || p.optionType != "" || p.future || p.month != 0
+	indexUnderlying := map[string]bool{}
+	isIndex := func(in *model.Instrument) bool {
+		key := in.Exchange + ":" + in.Underlying
+		v, ok := indexUnderlying[key]
+		if !ok {
+			ex := in.Exchange
+			if spot, derived := spotExchange[ex]; derived {
+				ex = spot
+			}
+			_, v = t.byToken[model.TokenOf(ex, model.Index, in.Underlying, "", 0, "")]
+			indexUnderlying[key] = v
+		}
+		return v
+	}
 	spots := map[string]float64{}
 	spotOf := func(in *model.Instrument) float64 {
 		key := in.Exchange + ":" + in.Underlying
@@ -112,6 +175,12 @@ func (t *Table) Search(q string, limit int, live Live) []model.Instrument {
 			continue
 		}
 		h := hit{idx: int32(i), name: min(score, 1), prefix: score, kind: kindOrder[in.Kind], expiry: in.Expiry, distance: 1}
+		if !isIndex(in) {
+			h.stock = 1
+		}
+		if p.strike > 0 && in.Strike != p.strike {
+			h.partial = 1
+		}
 		if in.Kind == model.Option {
 			if spot := spotOf(in); spot > 0 {
 				h.gap = math.Abs(in.Strike - spot)
@@ -136,6 +205,10 @@ func (t *Table) Search(q string, limit int, live Live) []model.Instrument {
 			return x.name < y.name
 		case x.kind != y.kind:
 			return x.kind < y.kind
+		case x.stock != y.stock:
+			return x.stock < y.stock
+		case x.partial != y.partial:
+			return x.partial < y.partial
 		case x.distance != y.distance:
 			return x.distance < y.distance
 		case x.expiry != y.expiry:
@@ -199,7 +272,8 @@ func wanted(in *model.Instrument, p query, derivative bool) bool {
 	if p.future && in.Kind != model.Future {
 		return false
 	}
-	if p.strike > 0 && in.Strike != p.strike {
+	if p.strike > 0 && in.Strike != p.strike &&
+		!strings.HasPrefix(strconv.FormatFloat(in.Strike, 'f', -1, 64), p.strikeText) {
 		return false
 	}
 	if p.optionType != "" && in.OptionType != p.optionType {
