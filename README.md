@@ -49,6 +49,7 @@ NSE:IDX:NIFTY   NSE:EQ:RELIANCE   NFO:FUT:NIFTY:20261027   NFO:OPT:NIFTY:2026102
 | `ctl.subscribe` | request `{"tokens":[...]}` | stream them for 3 min; ask again to renew |
 | `ctl.depth` | request `{"tokens":[...]}` | publish their 5-level book on `depth.<EXCH>.<UNDERLYING>` for 3 min, only when it changes: `{"token","ts","bids":[{"price","qty","orders"}],"asks":[...]}` |
 | `ref.search` | request `{"q":"nifty 25000 ce","limit":20}` | instruments |
+| `ref.chains` | request `{}` | every option chain: `[{"exchange","underlying","spot"}]` |
 | `ref.chain` | request `{"exchange":"NFO","underlying":"NIFTY"}` | spot, expiries, strikes, lot size |
 | `ref.instruments` | request `{"tokens":[...]}` | instruments |
 | `ref.history` | request `{"token","interval","from","to"}` | candles `[{"ts","open","high","low","close","volume","oi"}]`; interval `1m 3m 5m 10m 15m 30m 1h 1d`; dates `YYYY-MM-DD` or `YYYY-MM-DD HH:MM` IST; `oi` only for F&O |

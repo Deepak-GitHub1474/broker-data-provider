@@ -102,6 +102,9 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 			}
 			ok(m, h.Table.Search(req.Q, req.Limit, h.Live))
 		},
+		"ref.chains": func(m *nats.Msg) {
+			ok(m, h.Table.ChainRefs())
+		},
 		"ref.chain": func(m *nats.Msg) {
 			var req struct {
 				Exchange   string `json:"exchange"`

@@ -251,3 +251,21 @@ func (t *Table) ChainView(exchange, underlying, today string) *ChainView {
 	}
 	return v
 }
+
+type ChainRef struct {
+	Exchange   string `json:"exchange"`
+	Underlying string `json:"underlying"`
+	Spot       string `json:"spot"`
+}
+
+// ChainRefs lists every option chain that has a spot instrument, sorted by name.
+func (t *Table) ChainRefs() []ChainRef {
+	out := make([]ChainRef, 0, len(t.Chains))
+	for _, c := range t.Chains {
+		if c.Spot >= 0 {
+			out = append(out, ChainRef{Exchange: c.Exchange, Underlying: c.Underlying, Spot: t.List[c.Spot].Token})
+		}
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].Underlying < out[b].Underlying })
+	return out
+}

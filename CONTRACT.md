@@ -52,7 +52,7 @@ Live messages carry `token`, `ts` and only the fields that changed. A field that
 | `depth.<EXCH>.<UNDERLYING>` | 5-level book for tokens leased with `ctl.depth` |
 | `snap.<EXCH>.<UNDERLYING>` · `snap.<EXCH>.>` | request: full quotes |
 | `ctl.subscribe` · `ctl.depth` | request: stream tokens for 3 minutes, ask again to renew |
-| `ref.search` · `ref.chain` · `ref.instruments` · `ref.history` | request: instruments, chains, candles |
+| `ref.search` · `ref.chains` · `ref.chain` · `ref.instruments` · `ref.history` | request: instruments, chain list, one chain, candles |
 | KV `meta` key `fii_dii` | daily FII/DII, 64 days history |
 
 ### `ref.search`
