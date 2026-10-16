@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"broker-data-provider/internal/canonical"
 	"broker-data-provider/internal/model"
 )
 
@@ -14,7 +15,7 @@ type OnQuote func(ref []byte, q *model.Quote)
 type Broker interface {
 	Name() string
 	Login(ctx context.Context) error
-	Instruments(ctx context.Context) ([]model.Listing, error)
+	Instruments(ctx context.Context) ([]canonical.Raw, error)
 	Run(ctx context.Context, on OnQuote) error
 	History(ctx context.Context, ref, interval string, from, to time.Time) ([]model.Candle, error)
 	Subscribe(refs []string)

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"broker-data-provider/internal/canonical"
 	"broker-data-provider/internal/model"
 )
 
@@ -53,26 +54,15 @@ func TestDecodeSnapQuote(t *testing.T) {
 	}
 }
 
-func TestBSEStockDerivativesSkippedButSensexKept(t *testing.T) {
+func TestToRawKeepsBrokerNamesAndMapsEnums(t *testing.T) {
 	stock := scrip{Token: "1", Symbol: "RELIANCE26OCT1400CE", Name: "RELIANCE", Expiry: "29OCT2026", Strike: "140000", Type: "OPTSTK", Exchange: "BFO"}
-	if _, ok := toListing(&stock); ok {
+	if _, ok := toRaw(&stock); ok {
 		t.Fatal("BSE stock option kept")
 	}
-	sensex := scrip{Token: "2", Symbol: "SENSEX26OCT80000CE", Name: "SENSEX", Expiry: "29OCT2026", Strike: "8000000", Type: "OPTIDX", Exchange: "BFO"}
-	l, ok := toListing(&sensex)
-	if !ok || l.Token != "BFO:OPT:SENSEX:20261029:80000:CE" {
-		t.Fatalf("sensex %+v %v", l, ok)
-	}
-}
-
-func TestBSEIndexUsesShortNameMatchingItsFutures(t *testing.T) {
-	idx := scrip{Token: "99919082", Symbol: "SNSX50", Name: "S&P BSE SENSEX 50", Type: "AMXIDX", Exchange: "BSE"}
-	l, ok := toListing(&idx)
-	if !ok || l.Token != "BSE:IDX:SENSEX50" {
-		t.Fatalf("%+v %v", l, ok)
-	}
-	nse := scrip{Token: "99926000", Symbol: "Nifty 50", Name: "NIFTY", Type: "AMXIDX", Exchange: "NSE"}
-	if l, _ := toListing(&nse); l.Token != "NSE:IDX:NIFTY" {
-		t.Fatalf("%+v", l)
+	opt := scrip{Token: "2", Symbol: "SENSEX26OCT80000CE", Name: "SENSEX", Expiry: "29OCT2026", Strike: "8000000", Type: "OPTIDX", Exchange: "BFO", LotSize: "20"}
+	r, ok := toRaw(&opt)
+	want := canonical.Raw{Ref: "4|2", Exchange: "BFO", Kind: model.Option, OnIndex: true, Name: "SENSEX", Symbol: "SENSEX26OCT80000CE", Expiry: "2026-10-29", Strike: 80000, OptionType: "CE", LotSize: 20}
+	if !ok || r != want {
+		t.Fatalf("got %+v", r)
 	}
 }

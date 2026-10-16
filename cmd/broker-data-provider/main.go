@@ -12,6 +12,7 @@ import (
 
 	"broker-data-provider/internal/broker/angel"
 	"broker-data-provider/internal/bus"
+	"broker-data-provider/internal/canonical"
 	"broker-data-provider/internal/config"
 	"broker-data-provider/internal/feed"
 	"broker-data-provider/internal/health"
@@ -84,15 +85,19 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 		return err
 	}
 	start := time.Now()
-	listings, err := b.Instruments(ctx)
+	raws, err := b.Instruments(ctx)
 	if err != nil {
 		return err
+	}
+	listings, warnings := canonical.Build(raws)
+	for _, w := range warnings {
+		log.Warn("instrument check", "issue", w.Issue, "count", w.Count, "examples", w.Examples)
 	}
 	table, err := instruments.Build(listings)
 	if err != nil {
 		return err
 	}
-	listings = nil
+	raws, listings = nil, nil
 	log.Info("instruments ready", "count", len(table.List), "option_chains", len(table.Chains),
 		"took", time.Since(start).Round(time.Millisecond).String())
 

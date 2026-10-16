@@ -31,6 +31,8 @@ Each day at 08:00 IST it logs in again and reloads instruments.
 
 ## Token
 
+Full standard: [CONTRACT.md](CONTRACT.md).
+
 One id per instrument, the same for every broker:
 
 ```
