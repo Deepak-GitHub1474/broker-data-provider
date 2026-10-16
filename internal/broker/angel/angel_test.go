@@ -64,3 +64,15 @@ func TestBSEStockDerivativesSkippedButSensexKept(t *testing.T) {
 		t.Fatalf("sensex %+v %v", l, ok)
 	}
 }
+
+func TestBSEIndexUsesShortNameMatchingItsFutures(t *testing.T) {
+	idx := scrip{Token: "99919082", Symbol: "SNSX50", Name: "S&P BSE SENSEX 50", Type: "AMXIDX", Exchange: "BSE"}
+	l, ok := toListing(&idx)
+	if !ok || l.Token != "BSE:IDX:SENSEX50" {
+		t.Fatalf("%+v %v", l, ok)
+	}
+	nse := scrip{Token: "99926000", Symbol: "Nifty 50", Name: "NIFTY", Type: "AMXIDX", Exchange: "NSE"}
+	if l, _ := toListing(&nse); l.Token != "NSE:IDX:NIFTY" {
+		t.Fatalf("%+v", l)
+	}
+}

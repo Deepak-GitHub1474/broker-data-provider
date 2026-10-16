@@ -20,6 +20,9 @@ const scripMasterURL = "https://margincalculator.angelone.in/OpenAPI_File/files/
 
 var exchangeType = map[string]byte{"NSE": 1, "NFO": 2, "BSE": 3, "BFO": 4}
 
+// BSE indices go by their short symbol; this maps the ones whose F&O uses a different name.
+var bseIndexAlias = map[string]string{"SNSX50": "SENSEX50"}
+
 type scrip struct {
 	Token    string `json:"token"`
 	Symbol   string `json:"symbol"`
@@ -78,8 +81,14 @@ func toListing(s *scrip) (model.Listing, bool) {
 		TickSize:   atof(s.TickSize) / 100,
 	}
 	switch {
-	case s.Type == "AMXIDX" && (s.Exchange == "NSE" || s.Exchange == "BSE"):
+	case s.Type == "AMXIDX" && s.Exchange == "NSE":
 		in.Kind = model.Index
+	case s.Type == "AMXIDX" && s.Exchange == "BSE":
+		in.Kind = model.Index
+		in.Underlying = model.SubjectName(strings.ToUpper(s.Symbol))
+		if alias, ok := bseIndexAlias[in.Underlying]; ok {
+			in.Underlying = alias
+		}
 	case s.Type == "" && s.Exchange == "NSE" && strings.HasSuffix(s.Symbol, "-EQ"):
 		in.Kind = model.Equity
 	case s.Type == "FUTIDX" || s.Type == "FUTSTK":
