@@ -49,6 +49,7 @@ func (m Mask) Has(f Field) bool { return m&(1<<f) != 0 }
 type Quote struct {
 	TS   int64
 	V    [NumFields]int64
+	Book *Book // best 5 each side, only on the incoming update
 	Have Mask
 }
 

@@ -246,9 +246,10 @@ func (a *Angel) stream(ctx context.Context, c *conn, on broker.OnQuote) error {
 	}()
 
 	var (
-		buf bytes.Buffer
-		ref = make([]byte, 0, 32)
-		q   model.Quote
+		buf  bytes.Buffer
+		ref  = make([]byte, 0, 32)
+		q    model.Quote
+		book model.Book
 	)
 	for {
 		ws.SetReadDeadline(time.Now().Add(readTimeout))
@@ -270,7 +271,7 @@ func (a *Angel) stream(ctx context.Context, c *conn, on broker.OnQuote) error {
 			continue
 		}
 		var ok bool
-		if ref, ok = decode(buf.Bytes(), &q, ref); ok {
+		if ref, ok = decode(buf.Bytes(), &q, &book, ref); ok {
 			on(ref, &q)
 		}
 	}
@@ -300,7 +301,7 @@ func request(action int, refs []string) []byte {
 }
 
 // Packet layout: github.com/angel-one/smartapi-python SmartApi/smartWebSocketV2.py
-func decode(b []byte, q *model.Quote, ref []byte) ([]byte, bool) {
+func decode(b []byte, q *model.Quote, book *model.Book, ref []byte) ([]byte, bool) {
 	if len(b) < 51 {
 		return ref, false
 	}
@@ -330,20 +331,27 @@ func decode(b []byte, q *model.Quote, ref []byte) ([]byte, bool) {
 		if b[1] == 2 || b[1] == 4 { // only F&O has open interest
 			q.Set(model.OI, i64(b, 131))
 		}
-		bid, ask := false, false
+		*book = model.Book{}
+		nb, na := 0, 0
 		for i := 0; i < 10; i++ {
 			lvl := b[147+i*20:]
-			buy := binary.LittleEndian.Uint16(lvl) == 1
-			qty, price := i64(lvl, 2), i64(lvl, 10)
-			if buy && !bid {
-				q.Set(model.Bid, price)
-				q.Set(model.BidQty, qty)
-				bid = true
-			} else if !buy && !ask {
-				q.Set(model.Ask, price)
-				q.Set(model.AskQty, qty)
-				ask = true
+			l := model.Level{Qty: i64(lvl, 2), Price: i64(lvl, 10), Orders: int64(binary.LittleEndian.Uint16(lvl[18:]))}
+			if binary.LittleEndian.Uint16(lvl) == 1 && nb < 5 {
+				book.Bids[nb] = l
+				nb++
+			} else if na < 5 {
+				book.Asks[na] = l
+				na++
 			}
+		}
+		q.Book = book
+		if top := book.Bids[0]; top.Price > 0 {
+			q.Set(model.Bid, top.Price)
+			q.Set(model.BidQty, top.Qty)
+		}
+		if top := book.Asks[0]; top.Price > 0 {
+			q.Set(model.Ask, top.Price)
+			q.Set(model.AskQty, top.Qty)
 		}
 		setNonZero(q, model.UpperCircuit, i64(b, 347))
 		setNonZero(q, model.LowerCircuit, i64(b, 355))

@@ -3,6 +3,7 @@ package feed
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"broker-data-provider/internal/instruments"
 	"broker-data-provider/internal/model"
@@ -77,4 +78,40 @@ func itoa(n int64) string {
 		n /= 10
 	}
 	return string(b)
+}
+
+func TestDepthOnlyWhileWatchedAndChanged(t *testing.T) {
+	s := &sink{}
+	f := New(table(t), s, nil, nil, nil)
+	book := &model.Book{}
+	book.Bids[0] = model.Level{Price: 10000, Qty: 5, Orders: 1}
+	send := func() {
+		q := tick(1_000, 10000, 1, 1)
+		q.Book = book
+		f.OnQuote([]byte("2|1"), q)
+	}
+	depthMsgs := func() int {
+		n := 0
+		for _, m := range s.msgs {
+			if strings.HasPrefix(m, "depth.NFO.NIFTY ") {
+				n++
+			}
+		}
+		return n
+	}
+	send()
+	if depthMsgs() != 0 {
+		t.Fatal("depth sent without a watch")
+	}
+	f.WatchDepth([]int32{0}, time.Now().Add(time.Minute).UnixMilli())
+	send()
+	send()
+	if depthMsgs() != 1 {
+		t.Fatalf("want 1 depth message for an unchanged book, got %d", depthMsgs())
+	}
+	book.Bids[0].Qty = 6
+	send()
+	if depthMsgs() != 2 {
+		t.Fatalf("changed book not sent, got %d", depthMsgs())
+	}
 }

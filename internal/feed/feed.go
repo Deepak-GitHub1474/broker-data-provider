@@ -2,8 +2,10 @@ package feed
 
 import (
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"broker-data-provider/internal/instruments"
 	"broker-data-provider/internal/model"
@@ -17,6 +19,7 @@ type Stats struct {
 	Received  atomic.Int64
 	Published atomic.Int64
 	Bars      atomic.Int64
+	Depths    atomic.Int64
 	Unchanged atomic.Int64
 	Unknown   atomic.Int64
 	Failed    atomic.Int64
@@ -46,6 +49,9 @@ type Feed struct {
 	seen   []bool
 	bars   []bar
 	buf    []byte
+
+	depthUntil []int64
+	lastBook   map[int32]model.Book
 }
 
 func New(t *instruments.Table, pub Publisher, spots []int32, onSpot func(idx int32, ltp int64), prevOI map[int32]int64) *Feed {
@@ -60,6 +66,9 @@ func New(t *instruments.Table, pub Publisher, spots []int32, onSpot func(idx int
 		seen:   make([]bool, n),
 		bars:   make([]bar, n),
 		buf:    make([]byte, 0, 512),
+
+		depthUntil: make([]int64, n),
+		lastBook:   map[int32]model.Book{},
 	}
 	for _, i := range spots {
 		f.spot[i] = true
@@ -87,6 +96,9 @@ func (f *Feed) OnQuote(ref []byte, q *model.Quote) {
 		}
 		changed = cur.Have
 		f.bars[idx].volStart = cur.V[model.Volume]
+	}
+	if q.Book != nil && f.depthUntil[idx] != 0 {
+		f.publishBook(idx, cur.TS, q.Book)
 	}
 	if changed == 0 {
 		f.mu.Unlock()
@@ -124,6 +136,32 @@ func (f *Feed) updateBar(idx int32, q *model.Quote) {
 	}
 	b.h, b.l, b.c = max(b.h, ltp), min(b.l, ltp), ltp
 	b.vol, b.oi = q.V[model.Volume], q.V[model.OI]
+}
+
+func (f *Feed) WatchDepth(idxs []int32, until int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, i := range idxs {
+		f.depthUntil[i] = until
+	}
+}
+
+func (f *Feed) publishBook(idx int32, ts int64, book *model.Book) {
+	if time.Now().UnixMilli() > f.depthUntil[idx] {
+		f.depthUntil[idx] = 0
+		delete(f.lastBook, idx)
+		return
+	}
+	if last, ok := f.lastBook[idx]; ok && last == *book {
+		return
+	}
+	f.lastBook[idx] = *book
+	f.buf = model.AppendBookJSON(f.buf[:0], f.t.List[idx].Token, ts, book)
+	if err := f.pub.Publish("depth."+strings.TrimPrefix(f.t.Subject[idx], "md."), f.buf); err != nil {
+		f.Failed.Add(1)
+	} else {
+		f.Depths.Add(1)
+	}
 }
 
 func (f *Feed) FlushBars(nowMs int64) {

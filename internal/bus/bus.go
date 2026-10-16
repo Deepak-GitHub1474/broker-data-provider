@@ -58,6 +58,7 @@ type Handlers struct {
 	Table    *instruments.Table
 	Snapshot func(subject string) []byte
 	Lease    func(tokens []string) (unknown []string)
+	Depth    func(tokens []string) (unknown []string)
 	History  func(ctx context.Context, ref, interval string, from, to time.Time) ([]model.Candle, error)
 }
 
@@ -75,6 +76,16 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 				return
 			}
 			unknown := h.Lease(req.Tokens)
+			ok(m, map[string]any{"leased": len(req.Tokens) - len(unknown), "unknown": unknown, "lease_seconds": 180})
+		},
+		"ctl.depth": func(m *nats.Msg) {
+			var req struct {
+				Tokens []string `json:"tokens"`
+			}
+			if !decode(m, &req) {
+				return
+			}
+			unknown := h.Depth(req.Tokens)
 			ok(m, map[string]any{"leased": len(req.Tokens) - len(unknown), "unknown": unknown, "lease_seconds": 180})
 		},
 		"ref.search": func(m *nats.Msg) {

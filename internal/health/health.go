@@ -12,14 +12,14 @@ import (
 func Report(ctx context.Context, log *slog.Logger, b broker.Broker, f *feed.Feed) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	var last [6]int64
+	var last [7]int64
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
-		now := [6]int64{f.Received.Load(), f.Published.Load(), f.Unchanged.Load(), f.Unknown.Load(), f.Failed.Load(), f.Bars.Load()}
+		now := [7]int64{f.Received.Load(), f.Published.Load(), f.Unchanged.Load(), f.Unknown.Load(), f.Failed.Load(), f.Bars.Load(), f.Depths.Load()}
 		log.Info("health",
 			"broker", b.Name(),
 			"sockets", b.Connected(),
@@ -30,6 +30,7 @@ func Report(ctx context.Context, log *slog.Logger, b broker.Broker, f *feed.Feed
 			"unknown", now[3]-last[3],
 			"publish_failed", now[4]-last[4],
 			"bars", now[5]-last[5],
+			"depth", now[6]-last[6],
 		)
 		last = now
 	}

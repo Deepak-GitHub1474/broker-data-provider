@@ -33,7 +33,8 @@ func TestDecodeSnapQuote(t *testing.T) {
 	put(363, 2700000)
 
 	var q model.Quote
-	ref, ok := decode(b, &q, nil)
+	var book model.Book
+	ref, ok := decode(b, &q, &book, nil)
 	if !ok || string(ref) != "2|48704" {
 		t.Fatalf("ref %q ok %v", ref, ok)
 	}
@@ -43,6 +44,9 @@ func TestDecodeSnapQuote(t *testing.T) {
 		if q.V[f] != v {
 			t.Errorf("field %d = %d, want %d", f, q.V[f], v)
 		}
+	}
+	if q.Book == nil || q.Book.Bids[0].Price != 2534500 || q.Book.Asks[0].Qty != 50 {
+		t.Errorf("book %+v", q.Book)
 	}
 	if q.TS != 1760600000123 {
 		t.Errorf("ts %d", q.TS)

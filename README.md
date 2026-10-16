@@ -45,6 +45,7 @@ NSE:IDX:NIFTY   NSE:EQ:RELIANCE   NFO:FUT:NIFTY:20261027   NFO:OPT:NIFTY:2026102
 | `bar.<EXCH>.<UNDERLYING>` | publish, stored 24 h in stream `BARS` | `{"token","ts","open","high","low","close","volume","oi"}` per minute |
 | `snap.<EXCH>.<UNDERLYING>` (or `snap.NSE.>`) | request | full quotes for that subject |
 | `ctl.subscribe` | request `{"tokens":[...]}` | stream them for 3 min; ask again to renew |
+| `ctl.depth` | request `{"tokens":[...]}` | publish their 5-level book on `depth.<EXCH>.<UNDERLYING>` for 3 min, only when it changes: `{"token","ts","bids":[{"price","qty","orders"}],"asks":[...]}` |
 | `ref.search` | request `{"q":"nifty 25000 ce","limit":20}` | instruments |
 | `ref.chain` | request `{"exchange":"NFO","underlying":"NIFTY"}` | spot, expiries, strikes, lot size |
 | `ref.instruments` | request `{"tokens":[...]}` | instruments |

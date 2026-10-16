@@ -102,7 +102,18 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 
 	subs := subscribe.New(table, b, cfg.Universe, log)
 	f := feed.New(table, nc, subs.Spots(), subs.OnSpot, prev)
-	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Snapshot: f.Snapshot, Lease: subs.Lease, History: b.History})
+	depth := func(tokens []string) []string {
+		unknown := subs.Lease(tokens)
+		idxs := make([]int32, 0, len(tokens))
+		for _, tok := range tokens {
+			if i, ok := table.ByToken(tok); ok {
+				idxs = append(idxs, i)
+			}
+		}
+		f.WatchDepth(idxs, time.Now().Add(subscribe.LeaseTTL).UnixMilli())
+		return unknown
+	}
+	stop, err := bus.Serve(nc, bus.Handlers{Table: table, Snapshot: f.Snapshot, Lease: subs.Lease, Depth: depth, History: b.History})
 	if err != nil {
 		return err
 	}
