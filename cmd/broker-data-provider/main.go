@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"broker-data-provider/internal/broker/angel"
 	"broker-data-provider/internal/bus"
@@ -60,7 +61,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	retry := time.Minute
 	for ctx.Err() == nil {
 		dayCtx, cancel := context.WithDeadline(ctx, nextDayStart(time.Now()))
-		err := runDay(dayCtx, cfg, log, nc, bars)
+		err := runDay(dayCtx, cfg, log, nc, kv, bars)
 		cancel()
 		switch {
 		case ctx.Err() != nil:
@@ -80,7 +81,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	return nil
 }
 
-func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn, bars *bus.Bars) error {
+func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn, kv jetstream.KeyValue, bars *bus.Bars) error {
 	b := angel.New(cfg.Angel, cfg.DataDir, log)
 	if err := b.Login(ctx); err != nil {
 		return err
@@ -137,6 +138,7 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 	go flushBars(ctx, f)
 	go saveOIAfterClose(ctx, cfg.DataDir, today, f, log)
 	subs.Start()
+	go reference.KeepAverageVolume(ctx, kv, stockRefs(table), b.History, log)
 	return b.Run(ctx, f.OnQuote)
 }
 
@@ -179,6 +181,16 @@ func saveOI(dir, today string, f *feed.Feed, log *slog.Logger) {
 		return
 	}
 	log.Info("closing OI saved", "tokens", len(oi))
+}
+
+func stockRefs(table *instruments.Table) map[string]string {
+	refs := map[string]string{}
+	for _, c := range table.ChainRefs() {
+		if i, ok := table.ByToken(c.Spot); ok && table.List[i].Kind == model.Equity {
+			refs[c.Spot] = table.Ref[i]
+		}
+	}
+	return refs
 }
 
 func nextDayStart(now time.Time) time.Time {

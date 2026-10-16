@@ -55,6 +55,7 @@ Live messages carry `token`, `ts` and only the fields that changed. A field that
 | `ref.search` · `ref.chains` · `ref.chain` · `ref.instruments` · `ref.history` | request: instruments, chain list, one chain, candles |
 | `ref.bars` | request `{"subject":"NFO.NIFTY","prefix":"NFO:OPT:NIFTY:20261020:","interval":5,"minutes":0}`: today's session bars per token (`minutes` > 0 keeps only that many recent minutes) as `[ts, open, high, low, close, volume, oi]`, from the provider's own store (no broker call) |
 | KV `meta` key `fii_dii` | daily FII/DII, 64 days history |
+| KV `meta` key `avg_volume` | `{"date","volumes":{token: average daily volume over the last 5 sessions}}` for F&O stocks, built once a day |
 
 ### `ref.search`
 

@@ -170,14 +170,16 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 				return
 			}
 			req.Interval = min(max(req.Interval, 1), 60)
-			ctx, cancel := context.WithTimeout(context.Background(), timeout)
-			defer cancel()
-			bars, err := h.Bars.Today(ctx, req.Subject, req.Prefix, req.Interval, max(req.Minutes, 0))
-			if err != nil {
-				fail(m, "BARS_FAILED", err.Error())
-				return
-			}
-			ok(m, bars)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), timeout)
+				defer cancel()
+				bars, err := h.Bars.Today(ctx, req.Subject, req.Prefix, req.Interval, max(req.Minutes, 0))
+				if err != nil {
+					fail(m, "BARS_FAILED", err.Error())
+					return
+				}
+				ok(m, bars)
+			}()
 		},
 		"ref.instruments": func(m *nats.Msg) {
 			var req struct {
