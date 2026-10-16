@@ -139,7 +139,14 @@ func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.C
 	go saveOIAfterClose(ctx, cfg.DataDir, today, f, log)
 	subs.Start()
 	go reference.KeepAverageVolume(ctx, kv, stockRefs(table), b.History, log)
-	return b.Run(ctx, f.OnQuote)
+	streamCtx, stopStream := context.WithDeadline(ctx, streamEnd(time.Now()))
+	defer stopStream()
+	b.Run(streamCtx, f.OnQuote)
+	if ctx.Err() == nil {
+		log.Info("market closed, broker stream stopped until the next trading day", "next", nextDayStart(time.Now()).Format(time.DateTime))
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 // Bars close 3 s after the minute so late exchange timestamps still fit.
@@ -193,10 +200,24 @@ func stockRefs(table *instruments.Table) map[string]string {
 	return refs
 }
 
+// Closed days keep the last session, so the next fresh start is the next trading day.
 func nextDayStart(now time.Time) time.Time {
 	n := now.In(model.IST)
 	at := time.Date(n.Year(), n.Month(), n.Day(), dayStartHour, 0, 0, 0, model.IST)
 	if !n.Before(at) {
+		at = at.AddDate(0, 0, 1)
+	}
+	for i := 0; i < 14 && !model.TradingDay(at); i++ {
+		at = at.AddDate(0, 0, 1)
+	}
+	return at
+}
+
+// The broker stream stops at the first midnight that begins a closed day; a manual start streams through its own day.
+func streamEnd(now time.Time) time.Time {
+	n := now.In(model.IST)
+	at := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, model.IST).AddDate(0, 0, 1)
+	for i := 0; i < 14 && model.TradingDay(at); i++ {
 		at = at.AddDate(0, 0, 1)
 	}
 	return at

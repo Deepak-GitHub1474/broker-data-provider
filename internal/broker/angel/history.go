@@ -147,6 +147,10 @@ func (a *Angel) history(ctx context.Context, endpoint string, body map[string]st
 			return fmt.Errorf("angel %s: %s", endpoint, strings.TrimSpace(string(raw)))
 		}
 		if !reply.Status {
+			// A session carried over a closed day can expire; relogin is already capped at once per 5 minutes.
+			if try == 1 && (reply.ErrorCode == "AG8001" || reply.ErrorCode == "AG8002") && a.relogin(ctx) == nil {
+				continue
+			}
 			return fmt.Errorf("angel %s refused: %s %s", endpoint, reply.ErrorCode, reply.Message)
 		}
 		if len(reply.Data) == 0 || string(reply.Data) == "null" {

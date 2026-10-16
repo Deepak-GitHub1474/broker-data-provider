@@ -27,7 +27,7 @@ Or everything in Docker: `docker compose --profile app up -d`.
 | `INDICES` | NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50, INDIAVIX, SENSEX, BANKEX | |
 | `OPTION_UNDERLYINGS` | NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, SENSEX | ATM ± 20 strikes, 2 expiries |
 
-Each day at 08:00 IST it logs in again and reloads instruments.
+Each trading day at 08:00 IST it logs in again and reloads instruments. On weekends and NSE holidays (`internal/model/calendar.go`) it makes no broker calls: the broker stream stops at midnight and the last session's data keeps being served. Special sessions (Muhurat, Budget day) listed there start automatically; for an unlisted one, restart the service and it streams that day.
 
 ## Token
 
