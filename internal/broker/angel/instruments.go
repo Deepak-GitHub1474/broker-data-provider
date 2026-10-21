@@ -17,7 +17,10 @@ import (
 	"broker-data-provider/internal/model"
 )
 
-const scripMasterURL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
+const (
+	scripMasterURL     = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
+	scripMasterTimeout = 3 * time.Minute
+)
 
 var exchangeType = map[string]byte{"NSE": 1, "NFO": 2, "BSE": 3, "BFO": 4}
 
@@ -115,7 +118,7 @@ func (a *Angel) scripMaster(ctx context.Context) (string, error) {
 	old, _ := filepath.Glob(filepath.Join(a.dataDir, "angel-instruments-*"))
 	start := time.Now()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, scripMasterURL, nil)
-	resp, err := a.http.Do(req)
+	resp, err := (&http.Client{Timeout: scripMasterTimeout}).Do(req)
 	if err != nil {
 		return "", fmt.Errorf("angel instruments download: %w", err)
 	}

@@ -62,11 +62,12 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	for ctx.Err() == nil {
 		dayCtx, cancel := context.WithDeadline(ctx, nextDayStart(time.Now()))
 		err := runDay(dayCtx, cfg, log, nc, kv, bars)
+		dayOver := dayCtx.Err() != nil
 		cancel()
 		switch {
 		case ctx.Err() != nil:
 			return nil
-		case dayCtx.Err() == nil && err != nil:
+		case !dayOver && err != nil:
 			log.Error("session failed, retrying", "err", err, "in", retry.String())
 			select {
 			case <-ctx.Done():
