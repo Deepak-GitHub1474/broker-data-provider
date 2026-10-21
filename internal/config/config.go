@@ -41,7 +41,7 @@ func Load() (Config, error) {
 			APIKey:     os.Getenv("ANGEL_API_KEY"),
 		},
 		Universe: Universe{
-			Indices:           list("INDICES", "NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,NIFTYNXT50,INDIAVIX,SENSEX,BANKEX"),
+			Indices:           list("INDICES", "NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,NIFTYNXT50,INDIAVIX,SENSEX,SENSEX50,BANKEX"),
 			OptionUnderlyings: list("OPTION_UNDERLYINGS", "NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,SENSEX"),
 			Expiries:          2,
 			StrikesEachSide:   20,
