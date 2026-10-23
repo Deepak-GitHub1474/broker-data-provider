@@ -14,12 +14,14 @@ import (
 
 	"broker-data-provider/internal/broker"
 	"broker-data-provider/internal/broker/angel"
+	"broker-data-provider/internal/broker/upstox"
 	"broker-data-provider/internal/bus"
 	"broker-data-provider/internal/canonical"
 	"broker-data-provider/internal/config"
 	"broker-data-provider/internal/feed"
 	"broker-data-provider/internal/health"
 	"broker-data-provider/internal/instruments"
+	"broker-data-provider/internal/login"
 	"broker-data-provider/internal/model"
 	"broker-data-provider/internal/reference"
 	"broker-data-provider/internal/subscribe"
@@ -60,7 +62,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	go reference.KeepFiiDii(ctx, kv, log)
 	bars := bus.NewBars(js)
 
-	newBroker, err := brokerFor(cfg, log)
+	newBroker, err := brokerFor(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
@@ -90,12 +92,22 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 }
 
 // brokerFor picks the broker from BROKER; each trading day gets a fresh instance.
-func brokerFor(cfg config.Config, log *slog.Logger) (func() broker.Broker, error) {
+func brokerFor(ctx context.Context, cfg config.Config, log *slog.Logger) (func() broker.Broker, error) {
 	switch cfg.Broker {
 	case config.AngelOne:
 		return func() broker.Broker { return angel.New(cfg.Angel, cfg.DataDir, log) }, nil
+	case config.Upstox:
+		sess := login.New(cfg.Broker, cfg.DataDir, cfg.Login, upstox.Flow(cfg.Upstox, cfg.Login.RedirectURL), log)
+		go serveLogin(ctx, sess, cfg.Login.Addr, log)
+		return func() broker.Broker { return upstox.New(cfg.Upstox, cfg.DataDir, sess, log) }, nil
 	}
 	return nil, fmt.Errorf("unknown broker %q", cfg.Broker)
+}
+
+func serveLogin(ctx context.Context, sess *login.Session, addr string, log *slog.Logger) {
+	if err := sess.Serve(ctx, addr); err != nil {
+		log.Error("login server stopped", "err", err)
+	}
 }
 
 func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn, kv jetstream.KeyValue, bars *bus.Bars, b broker.Broker) error {
