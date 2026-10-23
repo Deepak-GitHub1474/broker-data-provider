@@ -4,6 +4,7 @@ package upstox
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -121,6 +122,25 @@ func Flow(keys config.Keys, redirectURL string) login.Flow {
 			return out.AccessToken, login.NextAt(time.Now(), 3, 30, model.IST), nil
 		},
 	}
+}
+
+// TokenExpiry reads the expiry of an Upstox access token (a JWT) without calling Upstox.
+func TokenExpiry(token string) (time.Time, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return time.Time{}, fmt.Errorf("UPSTOX_ACCESS_TOKEN is not a JWT")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return time.Time{}, fmt.Errorf("UPSTOX_ACCESS_TOKEN: %w", err)
+	}
+	var claims struct {
+		Exp int64 `json:"exp"`
+	}
+	if err := json.Unmarshal(raw, &claims); err != nil || claims.Exp == 0 {
+		return time.Time{}, fmt.Errorf("UPSTOX_ACCESS_TOKEN has no expiry")
+	}
+	return time.Unix(claims.Exp, 0), nil
 }
 
 type apiError struct {

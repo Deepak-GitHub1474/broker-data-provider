@@ -83,3 +83,17 @@ func TestNextAtRollsToTomorrow(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestFixedTokenNeedsNoLoginAndFailsWhenRejected(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s := Fixed("test", "long-lived", time.Now().Add(time.Hour), log)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if tok, err := s.Wait(ctx); err != nil || tok != "long-lived" {
+		t.Fatalf("got %q %v", tok, err)
+	}
+	s.Expire()
+	if _, err := s.Wait(ctx); err == nil || ctx.Err() != nil {
+		t.Fatalf("rejected fixed token should fail at once, got %v", err)
+	}
+}

@@ -21,8 +21,10 @@ type Config struct {
 	Broker   string
 	Angel    Angel
 	Upstox   Keys
-	Login    Login
-	Universe Universe
+	// UpstoxToken is Upstox's long-lived read-only data token; when set, no daily login is needed.
+	UpstoxToken string
+	Login       Login
+	Universe    Universe
 }
 
 type Angel struct {
@@ -69,6 +71,7 @@ func Load() (Config, error) {
 			APIKey:    os.Getenv("UPSTOX_API_KEY"),
 			APISecret: os.Getenv("UPSTOX_API_SECRET"),
 		},
+		UpstoxToken: os.Getenv("UPSTOX_ACCESS_TOKEN"),
 		Login: Login{
 			Addr:        env("LOGIN_ADDR", ":8090"),
 			Key:         os.Getenv("LOGIN_KEY"),
@@ -90,6 +93,9 @@ func Load() (Config, error) {
 			"ANGEL_TOTP_SECRET": c.Angel.TOTPSecret, "ANGEL_API_KEY": c.Angel.APIKey,
 		}
 	case Upstox:
+		if c.UpstoxToken != "" {
+			break
+		}
 		required = map[string]string{
 			"UPSTOX_API_KEY": c.Upstox.APIKey, "UPSTOX_API_SECRET": c.Upstox.APISecret,
 			"LOGIN_KEY": c.Login.Key, "LOGIN_REDIRECT_URL": c.Login.RedirectURL,

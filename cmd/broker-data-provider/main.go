@@ -97,8 +97,18 @@ func brokerFor(ctx context.Context, cfg config.Config, log *slog.Logger) (func()
 	case config.AngelOne:
 		return func() broker.Broker { return angel.New(cfg.Angel, cfg.DataDir, log) }, nil
 	case config.Upstox:
-		sess := login.New(cfg.Broker, cfg.DataDir, cfg.Login, upstox.Flow(cfg.Upstox, cfg.Login.RedirectURL), log)
-		go serveLogin(ctx, sess, cfg.Login.Addr, log)
+		var sess *login.Session
+		if cfg.UpstoxToken != "" {
+			expires, err := upstox.TokenExpiry(cfg.UpstoxToken)
+			if err != nil {
+				return nil, err
+			}
+			sess = login.Fixed(cfg.Broker, cfg.UpstoxToken, expires, log)
+			log.Info("using UPSTOX_ACCESS_TOKEN, no daily login", "expires", expires.In(model.IST).Format(time.DateOnly))
+		} else {
+			sess = login.New(cfg.Broker, cfg.DataDir, cfg.Login, upstox.Flow(cfg.Upstox, cfg.Login.RedirectURL), log)
+			go serveLogin(ctx, sess, cfg.Login.Addr, log)
+		}
 		return func() broker.Broker { return upstox.New(cfg.Upstox, cfg.DataDir, sess, log) }, nil
 	}
 	return nil, fmt.Errorf("unknown broker %q", cfg.Broker)

@@ -46,6 +46,7 @@ type Session struct {
 	expires time.Time
 	states  map[string]time.Time
 	changed chan struct{}
+	fixed   bool
 }
 
 type saved struct {
@@ -72,6 +73,20 @@ func New(broker, dataDir string, cfg config.Login, flow Flow, log *slog.Logger) 
 	return s
 }
 
+// Fixed wraps a long-lived token issued by the broker (e.g. a read-only data token), so no
+// browser login is needed. If the broker rejects it, Wait reports that instead of waiting.
+func Fixed(broker, token string, expires time.Time, log *slog.Logger) *Session {
+	return &Session{
+		broker:  broker,
+		log:     log.With("broker", broker),
+		token:   token,
+		expires: expires,
+		states:  map[string]time.Time{},
+		changed: make(chan struct{}),
+		fixed:   true,
+	}
+}
+
 // Token is the current access token, empty when there is none.
 func (s *Session) Token() string {
 	s.mu.Lock()
@@ -93,6 +108,9 @@ func (s *Session) Wait(ctx context.Context) (string, error) {
 		if ok && token != "" {
 			return token, nil
 		}
+		if s.fixed {
+			return "", errors.New("the configured access token is expired or was rejected; generate a new one")
+		}
 		if !asked {
 			s.log.Warn("login needed: open /login?key=<LOGIN_KEY> on the login server")
 			asked = true
@@ -111,7 +129,9 @@ func (s *Session) Expire() {
 	s.mu.Lock()
 	s.token, s.expires = "", time.Time{}
 	s.mu.Unlock()
-	os.Remove(s.file)
+	if !s.fixed {
+		os.Remove(s.file)
+	}
 }
 
 func (s *Session) Serve(ctx context.Context, addr string) error {

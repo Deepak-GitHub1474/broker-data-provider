@@ -1,6 +1,7 @@
 package upstox
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"math"
 	"net/url"
@@ -136,5 +137,16 @@ func TestLoginURL(t *testing.T) {
 	q := u.Query()
 	if u.Host != "api.upstox.com" || q.Get("client_id") != "upkey" || q.Get("redirect_uri") != "https://bdp.example/callback" || q.Get("state") != "st1" || q.Get("response_type") != "code" {
 		t.Fatalf("got %s", u)
+	}
+}
+
+func TestTokenExpiryReadsJWT(t *testing.T) {
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"X","exp":1821996000}`))
+	exp, err := TokenExpiry("h." + payload + ".s")
+	if err != nil || exp.Unix() != 1821996000 {
+		t.Fatalf("got %v %v", exp, err)
+	}
+	if _, err := TokenExpiry("not-a-jwt"); err == nil {
+		t.Fatal("bad token accepted")
 	}
 }
