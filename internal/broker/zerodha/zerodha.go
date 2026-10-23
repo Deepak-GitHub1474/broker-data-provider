@@ -100,8 +100,8 @@ func Flow(keys config.Keys) login.Flow {
 			return loginBase + "?" + q.Encode()
 		},
 		Exchange: func(ctx context.Context, cb url.Values) (string, time.Time, error) {
-			if cb.Get("status") != "success" || cb.Get("request_token") == "" {
-				return "", time.Time{}, fmt.Errorf("kite login not completed: %s", cb.Get("status"))
+			if st := cb.Get("status"); cb.Get("request_token") == "" || st != "" && st != "success" {
+				return "", time.Time{}, fmt.Errorf("kite login not completed: %s", st)
 			}
 			sum := sha256.Sum256([]byte(keys.APIKey + cb.Get("request_token") + keys.APISecret))
 			form := url.Values{"api_key": {keys.APIKey}, "request_token": {cb.Get("request_token")}, "checksum": {hex.EncodeToString(sum[:])}}
