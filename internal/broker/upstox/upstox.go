@@ -40,7 +40,8 @@ type Upstox struct {
 	histLast  time.Time
 	histCache map[string][]model.Candle
 
-	pool *pool
+	pool   *pool
+	ranges ranges
 }
 
 func New(keys config.Keys, dataDir string, sess *login.Session, log *slog.Logger) *Upstox {
@@ -51,6 +52,7 @@ func New(keys config.Keys, dataDir string, sess *login.Session, log *slog.Logger
 		http:      &http.Client{Timeout: 60 * time.Second},
 		sess:      sess,
 		histCache: map[string][]model.Candle{},
+		ranges:    ranges{by: map[string]yearRange{}},
 	}
 	u.pool = newPool(u)
 	return u

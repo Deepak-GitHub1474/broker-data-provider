@@ -135,6 +135,11 @@ func (p *pool) leastLoaded() *conn {
 
 func (u *Upstox) Run(ctx context.Context, on broker.OnQuote) error {
 	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		u.keepExtras(ctx, on)
+	}()
 	for _, c := range u.pool.conns {
 		wg.Add(1)
 		go func() {
@@ -282,6 +287,7 @@ func (u *Upstox) stream(ctx context.Context, c *conn, on broker.OnQuote) error {
 		}
 		if err := eachFeed(buf.Bytes(), func(ref, feed []byte) {
 			if decode(ref, feed, &q, &book) {
+				u.ranges.widen(ref, &q)
 				on(ref, &q)
 			}
 		}); err != nil {

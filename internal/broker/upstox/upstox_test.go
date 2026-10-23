@@ -150,3 +150,27 @@ func TestTokenExpiryReadsJWT(t *testing.T) {
 		t.Fatal("bad token accepted")
 	}
 }
+
+func TestYearRangeStretchesWhenTodayBreaksIt(t *testing.T) {
+	r := ranges{by: map[string]yearRange{"NSE_EQ|X": {high: 20000, low: 10000}}}
+	q := model.Quote{}
+	q.Set(model.High, 20500)
+	q.Set(model.Low, 15000)
+	r.widen([]byte("NSE_EQ|X"), &q)
+	if q.V[model.High52w] != 20500 || q.Have.Has(model.Low52w) {
+		t.Fatalf("high broke: %+v", q.V)
+	}
+	q = model.Quote{}
+	q.Set(model.High, 19000)
+	q.Set(model.Low, 9000)
+	r.widen([]byte("NSE_EQ|X"), &q)
+	if q.Have.Has(model.High52w) || q.V[model.Low52w] != 9000 {
+		t.Fatalf("low broke: %+v", q.V)
+	}
+	q = model.Quote{}
+	q.Set(model.High, 30000)
+	r.widen([]byte("NSE_EQ|Y"), &q)
+	if q.Have.Has(model.High52w) {
+		t.Fatal("unknown stock got a range")
+	}
+}
