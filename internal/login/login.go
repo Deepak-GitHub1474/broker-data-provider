@@ -21,6 +21,9 @@ import (
 	"broker-data-provider/internal/config"
 )
 
+// MinKeyLen keeps LOGIN_KEY long enough that guessing it is not practical.
+const MinKeyLen = 16
+
 // A login link is good for this long, so a stale or leaked link cannot be replayed.
 const stateTTL = 10 * time.Minute
 
@@ -136,7 +139,7 @@ func (s *Session) Serve(ctx context.Context, addr string) error {
 }
 
 func (s *Session) start(w http.ResponseWriter, r *http.Request) {
-	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("key")), []byte(s.key)) != 1 {
+	if len(s.key) < MinKeyLen || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("key")), []byte(s.key)) != 1 {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

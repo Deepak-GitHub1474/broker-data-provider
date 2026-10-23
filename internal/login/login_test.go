@@ -25,16 +25,22 @@ func TestLoginFlowSavesTokenOnceAndReloads(t *testing.T) {
 		},
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := New("test", dir, config.Login{Key: "secret"}, flow, log)
+	s := New("test", dir, config.Login{Key: "secret-secret-123"}, flow, log)
 
 	rec := httptest.NewRecorder()
+	New("test", dir, config.Login{}, flow, log).start(rec, httptest.NewRequest(http.MethodGet, "/login?key=", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unset key allowed: %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
 	s.start(rec, httptest.NewRequest(http.MethodGet, "/login?key=wrong", nil))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("wrong key: %d", rec.Code)
 	}
 
 	rec = httptest.NewRecorder()
-	s.start(rec, httptest.NewRequest(http.MethodGet, "/login?key=secret", nil))
+	s.start(rec, httptest.NewRequest(http.MethodGet, "/login?key=secret-secret-123", nil))
 	loc, _ := url.Parse(rec.Header().Get("Location"))
 	state := loc.Query().Get("state")
 	if rec.Code != http.StatusFound || state == "" {
@@ -54,7 +60,7 @@ func TestLoginFlowSavesTokenOnceAndReloads(t *testing.T) {
 		t.Fatalf("replayed link: %d, exchanges %d", rec.Code, exchanges)
 	}
 
-	again := New("test", dir, config.Login{Key: "secret"}, flow, log)
+	again := New("test", dir, config.Login{Key: "secret-secret-123"}, flow, log)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	if tok, err := again.Wait(ctx); err != nil || tok != "tok-abc" {
