@@ -6,7 +6,13 @@ import (
 	"strings"
 )
 
-const AngelOne = "angelone"
+const (
+	AngelOne = "angelone"
+	Zerodha  = "zerodha"
+)
+
+// minLoginKey matches login.MinKeyLen; a short key would make /login guessable.
+const minLoginKey = 16
 
 type Config struct {
 	NatsURL  string
@@ -14,6 +20,7 @@ type Config struct {
 	LogLevel string
 	Broker   string
 	Angel    Angel
+	Zerodha  Keys
 	Login    Login
 	Universe Universe
 }
@@ -58,6 +65,10 @@ func Load() (Config, error) {
 			TOTPSecret: os.Getenv("ANGEL_TOTP_SECRET"),
 			APIKey:     os.Getenv("ANGEL_API_KEY"),
 		},
+		Zerodha: Keys{
+			APIKey:    os.Getenv("ZERODHA_API_KEY"),
+			APISecret: os.Getenv("ZERODHA_API_SECRET"),
+		},
 		Login: Login{
 			Addr:        env("LOGIN_ADDR", ":8090"),
 			Key:         os.Getenv("LOGIN_KEY"),
@@ -77,6 +88,14 @@ func Load() (Config, error) {
 		required = map[string]string{
 			"ANGEL_CLIENT_ID": c.Angel.ClientID, "ANGEL_MPIN": c.Angel.MPIN,
 			"ANGEL_TOTP_SECRET": c.Angel.TOTPSecret, "ANGEL_API_KEY": c.Angel.APIKey,
+		}
+	case Zerodha:
+		required = map[string]string{
+			"ZERODHA_API_KEY": c.Zerodha.APIKey, "ZERODHA_API_SECRET": c.Zerodha.APISecret,
+			"LOGIN_KEY": c.Login.Key,
+		}
+		if c.Login.Key != "" && len(c.Login.Key) < minLoginKey {
+			return c, fmt.Errorf("LOGIN_KEY must be at least %d characters", minLoginKey)
 		}
 	default:
 		return c, fmt.Errorf("unknown BROKER %q", c.Broker)
