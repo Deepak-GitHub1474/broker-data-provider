@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"broker-data-provider/internal/broker"
 	"broker-data-provider/internal/broker/angel"
 	"broker-data-provider/internal/bus"
 	"broker-data-provider/internal/canonical"
@@ -58,10 +60,15 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	go reference.KeepFiiDii(ctx, kv, log)
 	bars := bus.NewBars(js)
 
+	newBroker, err := brokerFor(cfg, log)
+	if err != nil {
+		return err
+	}
+
 	retry := time.Minute
 	for ctx.Err() == nil {
 		dayCtx, cancel := context.WithDeadline(ctx, nextDayStart(time.Now()))
-		err := runDay(dayCtx, cfg, log, nc, kv, bars)
+		err := runDay(dayCtx, cfg, log, nc, kv, bars, newBroker())
 		dayOver := dayCtx.Err() != nil
 		cancel()
 		switch {
@@ -82,8 +89,16 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	return nil
 }
 
-func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn, kv jetstream.KeyValue, bars *bus.Bars) error {
-	b := angel.New(cfg.Angel, cfg.DataDir, log)
+// brokerFor picks the broker from BROKER; each trading day gets a fresh instance.
+func brokerFor(cfg config.Config, log *slog.Logger) (func() broker.Broker, error) {
+	switch cfg.Broker {
+	case config.AngelOne:
+		return func() broker.Broker { return angel.New(cfg.Angel, cfg.DataDir, log) }, nil
+	}
+	return nil, fmt.Errorf("unknown broker %q", cfg.Broker)
+}
+
+func runDay(ctx context.Context, cfg config.Config, log *slog.Logger, nc *nats.Conn, kv jetstream.KeyValue, bars *bus.Bars, b broker.Broker) error {
 	if err := b.Login(ctx); err != nil {
 		return err
 	}

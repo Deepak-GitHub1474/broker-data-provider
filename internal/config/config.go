@@ -6,11 +6,15 @@ import (
 	"strings"
 )
 
+const AngelOne = "angelone"
+
 type Config struct {
 	NatsURL  string
 	DataDir  string
 	LogLevel string
+	Broker   string
 	Angel    Angel
+	Login    Login
 	Universe Universe
 }
 
@@ -19,6 +23,19 @@ type Angel struct {
 	MPIN       string
 	TOTPSecret string
 	APIKey     string
+}
+
+// Keys are an app's credentials for brokers that log in through the browser each day.
+type Keys struct {
+	APIKey    string
+	APISecret string
+}
+
+// Login serves the daily browser login for brokers that need one.
+type Login struct {
+	Addr        string
+	Key         string
+	RedirectURL string
 }
 
 type Universe struct {
@@ -34,11 +51,17 @@ func Load() (Config, error) {
 		NatsURL:  env("NATS_URL", "nats://127.0.0.1:4222"),
 		DataDir:  env("DATA_DIR", "data"),
 		LogLevel: env("LOG_LEVEL", "info"),
+		Broker:   strings.ToLower(env("BROKER", AngelOne)),
 		Angel: Angel{
 			ClientID:   os.Getenv("ANGEL_CLIENT_ID"),
 			MPIN:       os.Getenv("ANGEL_MPIN"),
 			TOTPSecret: os.Getenv("ANGEL_TOTP_SECRET"),
 			APIKey:     os.Getenv("ANGEL_API_KEY"),
+		},
+		Login: Login{
+			Addr:        env("LOGIN_ADDR", ":8090"),
+			Key:         os.Getenv("LOGIN_KEY"),
+			RedirectURL: os.Getenv("LOGIN_REDIRECT_URL"),
 		},
 		Universe: Universe{
 			Indices:           list("INDICES", "NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,NIFTYNXT50,INDIAVIX,SENSEX,SENSEX50,BANKEX"),
@@ -48,11 +71,18 @@ func Load() (Config, error) {
 			RecentreAfter:     3,
 		},
 	}
+	var required map[string]string
+	switch c.Broker {
+	case AngelOne:
+		required = map[string]string{
+			"ANGEL_CLIENT_ID": c.Angel.ClientID, "ANGEL_MPIN": c.Angel.MPIN,
+			"ANGEL_TOTP_SECRET": c.Angel.TOTPSecret, "ANGEL_API_KEY": c.Angel.APIKey,
+		}
+	default:
+		return c, fmt.Errorf("unknown BROKER %q", c.Broker)
+	}
 	var missing []string
-	for name, v := range map[string]string{
-		"ANGEL_CLIENT_ID": c.Angel.ClientID, "ANGEL_MPIN": c.Angel.MPIN,
-		"ANGEL_TOTP_SECRET": c.Angel.TOTPSecret, "ANGEL_API_KEY": c.Angel.APIKey,
-	} {
+	for name, v := range required {
 		if v == "" {
 			missing = append(missing, name)
 		}
