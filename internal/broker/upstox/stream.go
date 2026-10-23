@@ -23,7 +23,7 @@ import (
 const (
 	authorizeURL = apiBase + "/v3/feed/market-data-feed/authorize"
 	maxConns     = 2    // Upstox allows 2 market data sockets per user
-	perConn      = 1500 // below the 2000 full-mode keys a socket may carry
+	perConn      = 1000 // 2 x 1000 stays within the 2000 full-mode keys Upstox allows
 	pingEvery    = 10 * time.Second
 	readTimeout  = 30 * time.Second
 	maxBackoff   = 30 * time.Second
