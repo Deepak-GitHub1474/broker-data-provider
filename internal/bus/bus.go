@@ -102,7 +102,7 @@ func Serve(nc *nats.Conn, h Handlers) (stop func(), err error) {
 			if req.Limit <= 0 || req.Limit > maxSearch {
 				req.Limit = maxSearch
 			}
-			ok(m, h.Table.Search(req.Q, req.Limit, h.Live))
+			ok(m, h.Table.Search(req.Q, req.Limit, h.Live, model.Today()))
 		},
 		"ref.chains": func(m *nats.Msg) {
 			ok(m, h.Table.ChainRefs())

@@ -131,7 +131,7 @@ type hit struct {
 // Search understands strikes (a number also matches strikes it starts, as typed), CE/PE, FUT,
 // months and expiry days. Ranking: exact name, kind, index before stock underlyings, exact
 // strike, closeness to the money, nearest expiry, CE before PE, traded value, prefix over contains.
-func (t *Table) Search(q string, limit int, live Live) []model.Instrument {
+func (t *Table) Search(q string, limit int, live Live, today string) []model.Instrument {
 	p := parseQuery(t.words(q))
 	if len(p.names) == 0 && p.strike == 0 {
 		return nil
@@ -170,6 +170,9 @@ func (t *Table) Search(q string, limit int, live Live) []model.Instrument {
 	var hits []hit
 	for i := range t.List {
 		in := &t.List[i]
+		if in.Expiry != "" && in.Expiry < today {
+			continue
+		}
 		score, ok := nameScore(in.Underlying, p.names)
 		if !ok || !wanted(in, p, derivative) {
 			continue
